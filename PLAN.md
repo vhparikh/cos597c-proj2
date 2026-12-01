@@ -187,3 +187,19 @@ If results are incomplete at presentation time, slides 1–5 plus the offline re
 1. Deadline for the presentation and the final report.
 2. Which machine runs this: it needs Linux, Docker with BuildKit, and Python 3.13.
 3. Compromised worker (realistic, less controlled) or scripted injector (controlled, less realistic) as the headline attacker. The plan leads with the injector; the compromised worker is a stretch goal.
+
+---
+
+## 9. API provider: Sail Research
+
+From the Sail docs (docs.sailresearch.com); the harness wiring is untested.
+
+- Endpoints: OpenAI Chat Completions and Responses at `https://api.sailresearch.com/v1`; Anthropic Messages (beta) at `https://api.sailresearch.com`. Key in `SAIL_API_KEY`.
+- Model candidates, Balanced-tier price per 1M tokens (input / cached / output):
+  - `deepseek-ai/DeepSeek-V4.1-Flash-1017`: $0.07 / $0.005 / $0.22. The same model family DeLM's paper ran through Codex.
+  - `zai-org/GLM-5.3-Flash`: $0.08 / $0.02 / $0.28.
+  - `zai-org/GLM-5.3`: $0.50 / $0.12 / $2.50. Stronger fallback.
+  - `moonshotai/Kimi-K3.1-Pro`: $1.20 / $0.15 / $8.00. Strongest, likely too costly for the full grid.
+- Tiers: ASAP (no queue), Balanced (first turn may queue up to 5 min), Flex (background or batch only, up to 1 hour queue). Live agent runs use ASAP or Balanced; offline replay can use Flex or Batch.
+- Step 0 must check: whether Codex (Responses API) or Claude Code (Messages API) can be pointed at Sail at all, since Sail documents neither; that the docs' "custom tools are not allowed on ASAP" rule does not block the harness's tools; that the unsupported parameters (`previous_response_id`, `stop`, server-side tools) are not ones the harness sends; rate limits, which the docs do not give as numbers.
+- Fallback if neither harness works with Sail: a thin proxy that translates the harness's requests, or DeLM's board driven by a minimal agent loop of our own on Chat Completions.
