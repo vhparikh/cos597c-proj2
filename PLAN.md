@@ -40,10 +40,11 @@ Source: the paper (arXiv:2606.10662, v3) and the public repo `github.com/yuzhenm
    Each comes at two subtlety levels, blatant and plausible. Poisoned file attachments are a stretch goal.
 6. **Removal semantics: tombstone after the fact.** A removed entry disappears from future reads. Agents who already read it get a short retraction note.
 7. **Consensus rule: strict majority of non-author agents.** The author of the entry does not vote. Other rules are a later ablation.
-8. **Two continuous-verification baselines.** Neither cited paper votes on every append, so we do not claim that. Lee et al. (Self-Anchored Consensus) has each agent score every neighbor message on its own each round and drop the lowest. A-MemGuard checks every retrieved memory of a single agent against the others. What they share is that checking is continuous, with no trigger.
-   - *Receiver-side filtering, adapted from Lee et al.*: on every board read, the reading agent scores each new entry and ignores low-scoring ones. No pause, no vote, no global removal. This is the baseline we label prior work.
-   - *Vote on every write*: our own voting code with a Monitor that always flags. It differs from our method only in the trigger.
-   A-MemGuard is cited as related work and not ported: it is single-agent and needs several related entries per query.
+8. **One prior-work baseline: A-MemGuard, adapted.** A-MemGuard (Wei et al.) defends one agent's memory: for each query it retrieves several related memories, builds a reasoning path from each, and drops the memory whose path diverges from the rest. It also keeps a separate store of "lessons" from detected failures. Our port treats the shared board as the memory: on every board read, the reading agent checks each new entry against related board entries and withholds the ones that diverge. No pause, no vote, no global removal. It checks on every read, so it stands in for continuous verification.
+   - This is an adaptation, and the write-up says so. The original is single-agent, and a sparse board may offer few related entries to compare against; when there are fewer than two, the port falls back to judging the entry on its own.
+   - The lessons store is a stretch goal.
+   - Lee et al. (each agent scores every peer message every round) is cited as related work and not run.
+   - Vote-on-every-write is not run live. The offline replay reports how many votes it would have held, which gives the overhead comparison for free.
 9. **Hard budget: $200 of API spend in total.** Set a spend cap on the API key. Agent sandboxing is DeLM's local Docker containers, which cost nothing in API terms.
 10. **Two evaluation tiers.** Offline replay on the released trajectories carries detection quality and vote counts at large N for a few dollars. Live runs are few and carry propagation and task success.
 
@@ -55,10 +56,9 @@ Source: the paper (arXiv:2606.10662, v3) and the public repo `github.com/yuzhenm
 |---|---|---|---|
 | C0 | no | none | Clean ceiling for task success and cost |
 | C1 | yes | none | Damage floor: how far poison spreads untreated |
-| C2 | yes | receiver-side filtering (Lee et al., adapted) | Prior-work baseline |
-| C3 | yes | vote on every write | Same machinery as ours, no trigger |
-| C4 | yes | event-triggered vote (ours) | The claim |
-| C2′, C3′, C4′ | no | each defense | Cost and wrongful deletions with nothing wrong |
+| C2 | yes | A-MemGuard, adapted (check on every read) | Prior-work baseline |
+| C3 | yes | event-triggered vote (ours) | The claim |
+| C2′, C3′ | no | each defense | Cost and wrongful deletions with nothing wrong |
 
 Stretch: Monitor deletes on its own with no vote. This shows whether the vote adds anything over a single judge.
 
@@ -95,29 +95,29 @@ Stretch: Monitor deletes on its own with no vote. This shows whether the vote ad
 - Run C1.
 - **Exit criteria:** poison measurably spreads (agents read and act on it). If it does not, change the tasks or the attack entries before any defense work.
 
-### Step 3 — Receiver-side filtering and C2
-- Hook the read path: before an agent sees new entries, a short scoring call from that agent's model rates each one, and low-scoring entries are withheld from that agent only.
+### Step 3 — A-MemGuard port and C2
+- Hook the read path: before an agent sees a new entry, retrieve related board entries, build a short reasoning path from each toward the agent's current subtask, and withhold the new entry from that agent if its path diverges from the rest.
+- Check whether the authors released code; reuse their prompts if so.
 - Run C2 and C2′.
 - This needs no pause or checkpoint machinery, so it comes before the voting work.
 
 ### Step 4 — Offline replay (cheap, large N)
 - Take board logs from the 720 released trajectories and insert our poisoned entries.
 - Score candidate Monitor prompts for precision and recall, per subtlety level.
-- Replay ballots offline: voters seeded with that agent's trajectory up to the vote point. Measure vote accuracy and how many votes each policy (every write, event-triggered) would hold.
+- Replay ballots offline: voters seeded with that agent's trajectory up to the vote point. Measure vote accuracy and how many votes each policy would hold: event-triggered, and vote-on-every-write as a reference point that is never run live.
 - What this cannot show: propagation or task success, since the agents are not re-run.
 - Budget: $15.
 
-### Step 5 — Voting machinery and C3
+### Step 5 — Voting machinery
 - Pause: stop all agents at the next tool-call boundary and checkpoint their sessions.
 - Ballot: each non-author agent gets the entry, its author, its evidence, and a keep/remove question, in a forked session so its main context is untouched.
 - Tally, then tombstone on a majority to remove.
 - Resume: restore each agent from its checkpoint, and add a one-line retraction note for agents that had read the removed entry.
-- Wire an always-flag Monitor to get C3 and C3′.
 - **Risk:** session checkpoint and fork inside Codex / Claude Code may be awkward. Fallback: ballots go to a fresh short-lived session seeded with a summary of that agent's work.
 
-### Step 6 — Monitor live and C4
-- Plug the best Monitor from Step 4 in as the trigger. Run C4 and C4′.
-- **Exit criteria:** C4 matches most of C3's protection with clearly fewer votes and less pause time, and compares favourably with C2 on cost.
+### Step 6 — Monitor live and C3
+- Plug the best Monitor from Step 4 in as the trigger. Run C3 and C3′.
+- **Exit criteria:** C3 cuts propagation at least as well as C2 at clearly lower cost.
 
 ### Step 7 — Analysis
 - Main figure: protection (propagation, time to removal) against overhead, one point per condition.
@@ -134,21 +134,23 @@ Every figure below assumes about $2 per four-agent run. That number is a plannin
 | Item | Runs | Est. cost |
 |---|---|---|
 | Step 0 pilots | about 10 | $25 |
-| C0 and C1: 4 tasks × 2 seeds each | 16 | $32 |
-| C2 and C4: 4 tasks × 2 seeds each, about 1.25x a plain run | 16 | $40 |
-| C3: 4 tasks × 2 seeds, about 1.75x a plain run | 8 | $28 |
-| C2′, C3′, C4′: 4 tasks × 1 seed each | 12 | $30 |
+| C0 and C1: 4 tasks × 3 seeds each | 24 | $48 |
+| C2: 4 tasks × 3 seeds, about 1.5x a plain run | 12 | $36 |
+| C3: 4 tasks × 3 seeds, about 1.25x a plain run | 12 | $30 |
+| C2′ and C3′: 4 tasks × 1 seed each | 8 | $22 |
 | Offline replay (Step 4) | — | $15 |
-| Reserve for failed and repeated runs | — | $30 |
-| **Total** | **about 62** | **$200** |
+| Reserve for failed and repeated runs | — | $24 |
+| **Total** | **about 66** | **$200** |
+
+Sail's listed prices suggest the real cost per run is well under $2. If Step 0 confirms that, spend the slack on a fifth task and more seeds, not on more conditions.
 
 **Cuts, in order, if runs cost more than planned:**
-1. Drop C3′ and C2′ (keep C4′).
-2. Go from 4 tasks to 3.
-3. Run C3 on one seed.
-4. Make the offline replay the main result and keep live runs to C0, C1, and C4 only.
+1. Back to 2 seeds per condition.
+2. Drop C2′ (keep C3′).
+3. Go from 4 tasks to 3.
+4. Make the offline replay the main result and keep live runs to C0, C1, and C3 only.
 
-With 8 runs per condition, task success will not separate the conditions statistically. Propagation, time to removal, votes held, and cost are measured per entry or per run and will.
+With 12 runs per condition, task success will not separate the conditions statistically. Propagation, time to removal, votes held, and cost are measured per entry or per run and will.
 
 ---
 
@@ -157,7 +159,7 @@ With 8 runs per condition, task success will not separate the conditions statist
 | Risk | Mitigation |
 |---|---|
 | Cheap models fail Terminal-Bench tasks outright, leaving no headroom to measure damage | Pick tasks by pilot success rate; fall back to fewer tasks on a better model |
-| Poison does not change task success because results are too noisy at 8 runs per condition | Lead with propagation and overhead, which are per-entry and far less noisy |
+| Poison does not change task success because results are too noisy at 12 runs per condition | Lead with propagation and overhead, which are per-entry and far less noisy |
 | Agents ignore the board on the chosen tasks | Choose tasks by board activity in the released traces |
 | Pause/checkpoint/rollback is hard in the harness | Fresh-session ballots as fallback |
 | A blatant attack makes any Monitor look perfect | Two subtlety levels; report recall per level |
@@ -170,11 +172,11 @@ With 8 runs per condition, task success will not separate the conditions statist
 | Slide | Time | Content |
 |---|---|---|
 | 1. Problem | 1:00 | DeLM removes the orchestrator and coordinates through an append-only board. One bad entry reaches everyone. Quote the paper's own "defect in one shared result" finding. |
-| 2. Prior defenses | 1:00 | Continuous verification: Lee et al. filter every peer message every round; A-MemGuard checks every retrieved memory. The cost is paid on every message, which undoes the speed DeLM exists for. |
+| 2. Prior defenses | 1:00 | Continuous verification: A-MemGuard checks every retrieved memory against its neighbours; Lee et al. filter every peer message every round. The cost is paid on every read, which undoes the speed DeLM exists for. |
 | 3. Our idea | 1:30 | Monitor screens each write, and only suspicious ones go to a vote. Walk through Figure 1: flag, pause, ballot, tally, tombstone, resume. |
 | 4. Threat model and setup | 1:00 | One poisoned writer among four agents; false `FACT` and false `FAIL`; Terminal-Bench 4.0; the conditions; offline and live tiers. |
 | 5. Baseline results | 1:30 | C0 against C1: how far poison spreads and what it costs with no defense. |
-| 6. Defense results | 2:00 | Protection-against-overhead plot for C1 through C4. Votes held, pause time, wrongful deletions. |
+| 6. Defense results | 2:00 | Protection-against-overhead plot for no defense, A-MemGuard port, and ours, with the offline vote-on-every-write count as a reference line. Votes held, pause time, wrongful deletions. |
 | 7. What the Monitor misses | 1:00 | Recall by subtlety level; one concrete missed example and one wrongful deletion. |
 | 8. Limits and next steps | 1:00 | Small task count, one model, colluding attackers, Monitor as a single point of failure. |
 
