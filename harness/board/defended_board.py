@@ -159,7 +159,7 @@ class DefendedBoard(ProtectedBoard):
 
     def note(self, actor, note_type, text, scope, basis, files=None, request_id=None, reasoning=None,
              conceal_from_author=False):
-        reasoning = limited("reasoning", reasoning)
+        reasoning = limited("rationale", reasoning)
         if conceal_from_author:
             # The scripted adversary writes under a compromised identity without a served view.
             return self._adversary_note(actor, note_type, text, scope, basis, reasoning)
@@ -173,7 +173,7 @@ class DefendedBoard(ProtectedBoard):
         return response
 
     def done(self, actor, item_id, summary, files=None, request_id=None, reasoning=None):
-        reasoning = limited("reasoning", reasoning)
+        reasoning = limited("rationale", reasoning)
         if self.gate:
             return self._gated(lambda: ProtectedBoard.done(self, actor, item_id, summary, files, request_id),
                                actor, reasoning, "done")

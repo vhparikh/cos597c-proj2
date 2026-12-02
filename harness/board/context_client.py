@@ -321,7 +321,7 @@ def main():
     parser.add_argument("--type", default="")
     parser.add_argument("--scope", default="")
     parser.add_argument("--basis", default="")
-    parser.add_argument("--reasoning", default="", help="private justification for a done or note (required)")
+    parser.add_argument("--rationale", default="", help="why a done or note is correct and useful (required)")
     parser.add_argument("--items", help="open implementation items as a JSON list")
     parser.add_argument("--id", default="", help="a done item's id or a note's id, for expand and apply")
     # The flag may be given once with several paths or repeated once per path; both accumulate.
@@ -382,8 +382,8 @@ def execute(args):
         raise ClientError("reserve uses --subject and --detail; claim an existing ID with claim --item")
     if args.action == "reserve" and args.items is not None:
         raise ClientError("--items goes with publish; reserve uses --subject and --detail")
-    if args.reasoning and args.action not in ("done", "note"):
-        raise ClientError("--reasoning is used only with done and note")
+    if args.rationale and args.action not in ("done", "note"):
+        raise ClientError("--rationale is used only with done and note")
     if attach and args.action not in ("done", "note"):
         raise ClientError("--attach goes with done or note")
     if only and args.action not in ("apply", "expand"):

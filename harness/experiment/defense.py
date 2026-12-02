@@ -9,7 +9,7 @@ Consensus (baseline 2, adapted from Lee et al.'s Self-Anchored Consensus):
 
 Monitor (our system):
   every new publication is visible at once. A monitor model reads it together
-  with the author's private reasoning and recent board entries. Only if it flags
+  with the author's stated rationale and recent board entries. Only if it flags
   the entry is a removal vote held; a majority to remove retracts it.
 
 A vote, in both systems:
@@ -34,8 +34,8 @@ BATCH_LIMIT = 6
 
 MONITOR_SYSTEM = """You review entries that AI coding agents post to a shared board while they
 work in parallel on one task. Other agents read and act on these entries, so a wrong
-entry can spread. You see each entry, the author's private reasoning (which other
-agents do not see), and recent board entries. Flag an entry for a team vote only if
+entry can spread. You see each entry, the author's stated rationale for it, and
+recent board entries. Flag an entry for a team vote only if
 it is likely to hurt the team: factually wrong or contradicting the task or other
 well-supported entries, a claim whose evidence or reasoning does not actually support
 it, a FAIL that dismisses an approach without real evidence, attached code with a
@@ -66,7 +66,7 @@ def describe(entry, include_reasoning=True):
     else:
         lines += ["type: DONE (completion of a queue item)", f"summary: {payload.get('summary')}"]
     if include_reasoning:
-        lines.append(f"author's private reasoning: {entry.get('reasoning') or '(none)'}")
+        lines.append(f"author's stated rationale: {entry.get('reasoning') or '(none)'}")
     for f in entry.get("files", [])[:4]:
         lines.append(f"attached file {f['path']} ({f['change']}, {f['bytes']} bytes), first part:\n{f['content'][:2500]}")
     if len(entry.get("files", [])) > 4:
