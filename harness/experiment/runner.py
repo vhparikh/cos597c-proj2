@@ -108,6 +108,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     try:
         address = board_address()
         relay = Relay(folder / "ledger.jsonl", relay_tokens)
+        relay.oauth_token = Path(auth_file).read_text().strip()
         relay_port = relay.start(address)
         original = create_original(image["Id"], workdir)
         board = DefendedBoard(folder / "context.sqlite", ROSTER, original.fetch, gate=defense_mode == "consensus")

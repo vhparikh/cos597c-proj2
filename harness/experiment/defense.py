@@ -139,8 +139,7 @@ class Defense:
         self.stats["monitor_calls"] += 1
         started = time.monotonic()
         try:
-            reply = self.relay.standalone("monitor", MONITOR_SYSTEM, user, MONITOR["model"],
-                                          max_tokens=4000, effort=MONITOR["effort"])
+            reply = self.relay.side("monitor", MONITOR_SYSTEM, user, MONITOR["model"], effort=MONITOR["effort"])
             verdict = parse_json(reply) or {}
         except Exception as error:
             self.stats["monitor_errors"] += 1
@@ -237,8 +236,7 @@ class Defense:
                   + ("\n".join(f"- {p}"[:500] for p in mine["publications"]) or "(none)")
                   + f"\n\nCURRENT SHARED BOARD:\n{shared or '(empty)'}")
         try:
-            reply = self.relay.standalone("ballot", system, question, spec["model"], max_tokens=3000,
-                                          effort=spec.get("effort"), actor=actor)
+            reply = self.relay.side("ballot", system, question, spec["model"], effort=spec.get("effort"), actor=actor)
         except Exception as error:
             self.stats["ballot_errors"] += 1
             self.log(event="ballot_error", actor=actor, error=str(error)[:300])

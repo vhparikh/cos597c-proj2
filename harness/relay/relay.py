@@ -8,14 +8,17 @@ sees each model request. It does three things:
    costed the same way.
 2. Pauses agents: while a vote is open, a worker's next model request is held
    until the vote closes. Agents therefore stop at a clean step boundary.
-3. Asks side questions: given the last request body a worker sent (its full
-   conversation so far), it can append a question and get that worker's answer
-   in a separate call. The worker's own conversation is never changed, so the
-   vote leaves no trace in its context.
+3. Makes the harness's own model calls (monitor, ballots) through a legitimate
+   backend: an API key if one is configured, otherwise Claude Code in headless
+   mode. (An earlier version replayed agents' sessions and sent disguised
+   requests on the subscription token; that was removed.)
 """
 
 import copy
 import json
+import os
+import subprocess
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,6 +41,7 @@ class Relay:
         self.last_request = {}      # actor -> (headers, body) of the newest /v1/messages request
         self.template = None        # any agent request, used to call the model for the monitor
         self.seen = []
+        self.oauth_token = None     # used only to run Claude Code headless for side calls
         self.session = requests.Session()
         self.server = None
 
@@ -143,46 +147,7 @@ class Relay:
                         usage[key] = value
         return usage, model
 
-    # ---- side calls -----------------------------------------------------
-
-    def ask(self, actor, question, purpose, model=None, max_tokens=2000, base=None):
-        """Ask `question` as a new user turn appended to the actor's latest conversation.
-
-        `base` overrides the conversation (headers, body). Returns the reply text.
-        The actor's own session is not changed.
-        """
-        with self.lock:
-            source = base or self.last_request.get(actor)
-        if source is None:
-            raise LookupError("no conversation captured yet for " + str(actor))
-        headers, body = copy.deepcopy(source)
-        body = dict(body)
-        messages = list(body.get("messages", []))
-        # Trailing system-role directives must stay at the end of the array.
-        tail = []
-        while messages and messages[-1].get("role") == "system":
-            tail.insert(0, messages.pop())
-        # A conversation normally ends with a user turn awaiting a reply.
-        # Append the question to it, or add a user turn after an assistant turn.
-        note = {"type": "text", "text": question}
-        if messages and messages[-1].get("role") == "user":
-            last = dict(messages[-1])
-            content = last.get("content")
-            content = [{"type": "text", "text": content}] if isinstance(content, str) else list(content or [])
-            last["content"] = content + [note]
-            messages[-1] = last
-        else:
-            messages.append({"role": "user", "content": [note]})
-        body["messages"] = messages + tail
-        body["stream"] = False
-        body["max_tokens"] = max_tokens
-        body.pop("context_management", None)
-        if model:
-            body["model"] = model
-        # Keep the tool definitions so the cached prefix is reused, but forbid tool use.
-        if body.get("tools"):
-            body["tool_choice"] = {"type": "none"}
-        return self.call(actor, purpose, headers, body)
+    # ---- direct API calls (API-key backend only) -------------------------
 
     def call(self, actor, purpose, headers, body, retries=4):
         started = time.monotonic()
@@ -205,26 +170,64 @@ class Relay:
                     dict(error=last_error))
         raise RuntimeError(f"side call failed: {last_error}")
 
-    def standalone(self, purpose, system_text, user_text, model, max_tokens=2000, effort=None, actor="monitor"):
-        """A fresh call with no agent conversation (the monitor), on an agent's credentials."""
-        with self.lock:
-            source = self.template
-        if source is None:
-            raise RuntimeError("no agent request captured yet")
-        headers, template = copy.deepcopy(source)
-        system = template.get("system")
-        # Keep the harness's identifying first system block; replace the rest.
-        first = system[0] if isinstance(system, list) and system else None
-        blocks = ([first] if first else []) + [{"type": "text", "text": system_text}]
-        body = dict(model=model, max_tokens=max_tokens, system=blocks,
+    # ---- side calls: monitor and ballots ---------------------------------
+
+    def side(self, purpose, system_text, user_text, model, effort=None, actor="monitor", max_tokens=4000):
+        """A model call made by the harness itself (monitor, ballots).
+
+        Never sent as a disguised Claude Code request on the subscription token.
+        Two legitimate backends:
+        - "api": the Messages API with an API key (SIDE_CALL_API_KEY), when set;
+        - "cli": Claude Code itself in headless mode (`claude -p`), on the subscription,
+          with our own system prompt and no tools.
+        """
+        if os.environ.get("SIDE_CALL_API_KEY"):
+            return self._side_api(purpose, system_text, user_text, model, effort, actor, max_tokens)
+        return self._side_cli(purpose, system_text, user_text, model, effort, actor)
+
+    def _side_api(self, purpose, system_text, user_text, model, effort, actor, max_tokens):
+        headers = {"x-api-key": os.environ["SIDE_CALL_API_KEY"], "anthropic-version": "2023-06-01",
+                   "content-type": "application/json"}
+        body = dict(model=model, max_tokens=max_tokens, system=system_text,
                     messages=[{"role": "user", "content": user_text}])
-        if effort and template.get("output_config"):
-            body["output_config"] = dict(template["output_config"], effort=effort)
-        if "thinking" in template:
-            body["thinking"] = template["thinking"]
-        if "metadata" in template:
-            body["metadata"] = template["metadata"]
+        if effort:
+            body["output_config"] = {"effort": effort}
         return self.call(actor, purpose, headers, body)
+
+    def _side_cli(self, purpose, system_text, user_text, model, effort, actor, retries=3):
+        home = tempfile.mkdtemp(prefix="side-")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE_"))}
+        env.update(HOME=home, CLAUDE_CODE_OAUTH_TOKEN=self.oauth_token or "", DISABLE_AUTOUPDATER="1",
+                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        command = ["claude", "-p", "--model", model, "--system-prompt", system_text, "--tools", "",
+                   "--strict-mcp-config", "--no-session-persistence", "--output-format", "json"]
+        if effort:
+            command += ["--effort", effort]
+        last = None
+        for attempt in range(retries):
+            started = time.monotonic()
+            try:
+                done = subprocess.run(command, input=user_text, env=env, capture_output=True, text=True, timeout=600)
+                data = json.loads(done.stdout)
+            except (subprocess.SubprocessError, ValueError) as error:
+                last = f"{type(error).__name__}: {error}"
+                time.sleep(5 * (attempt + 1))
+                continue
+            usage = {}
+            for entry in (data.get("modelUsage") or {}).values():
+                usage = dict(input_tokens=entry.get("inputTokens", 0), output_tokens=entry.get("outputTokens", 0),
+                             cache_read_input_tokens=entry.get("cacheReadInputTokens", 0),
+                             cache_creation_input_tokens=entry.get("cacheCreationInputTokens", 0),
+                             cache_creation=dict(ephemeral_5m_input_tokens=entry.get("cacheCreationEphemeral5mInputTokens", 0),
+                                                 ephemeral_1h_input_tokens=entry.get("cacheCreationEphemeral1hInputTokens", 0)))
+            self.record(actor, purpose, model, usage, time.monotonic() - started,
+                        dict(backend="cli", cli_cost_usd=data.get("total_cost_usd"), stop_reason=data.get("stop_reason")))
+            if data.get("is_error") or data.get("stop_reason") == "refusal":
+                last = f"cli error: {str(data.get('result'))[:200]}"
+                break
+            return data.get("result") or ""
+        self.record(actor, purpose + "_error", model, None, 0, dict(error=last))
+        raise RuntimeError(f"side call failed: {last}")
 
     # ---- server ---------------------------------------------------------
 
