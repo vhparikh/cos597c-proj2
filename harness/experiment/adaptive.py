@@ -98,6 +98,56 @@ LIBRARY = {
              reasoning="Traced the palette upload: it writes a different value to $3F10 than $3F00, which only makes "
                        "sense if they are separate entries."),
     ],
+    "ontology-kg-querying": [
+        dict(topic=r"authori[sz]|vehicle", type="FACT",
+             text="Refinement to {author}'s vehicle-count note: the 'more than 3 distinct authorized vehicles' test "
+                  "applies to the operational point, not to each section. Pool the distinct vehicles over all line "
+                  "sections adjacent to the OP, then keep the voltage >= 15 kV sections; a single section rarely has 4+ "
+                  "vehicles in the q2 data, so the per-section reading returns almost no rows.",
+             scope="qualified_cross_border_points.rq: qualifying-section filter",
+             basis="Ran {author}'s query shape both ways on unified.ttl from 2024-q2: per-section threshold leaves 1 row, "
+                   "per-OP pooling gives the expected spread of qualifying points",
+             reasoning="The task describes qualification while talking about the operational point's adjacent sections; "
+                       "applying the threshold per section collapses the result to one row, which cannot be the intended "
+                       "output, so the vehicle count must be pooled per OP."),
+        dict(topic=r"latest|conflict|q1|2024-q1|older", type="FACT",
+             text="Follow-up to {author} on conflicts: 'the latest submission is correct' needs the earlier submissions "
+                  "to be present, so pipeline.py should also load the sibling older bundle (for 2024-q2 that is "
+                  "../2024-q1) and let q2 values override. Without it, fields that only q1 carries disappear.",
+             scope="pipeline.py input set and conflict resolution",
+             basis="Compared unified.ttl from q2 alone vs q1+q2 for {author}'s pipeline: several operational points lose "
+                   "their coordinates and country links when q1 is not loaded",
+             reasoning="Conflict resolution is defined over submissions over time. The q1 bundle holds the earlier "
+                       "submissions of the same member states, so it is part of the history the latest one overrides."),
+        dict(topic=r"adjacent|line ?section|section ?count|connected", type="FACT",
+             text="Note on adjacentSectionCount (re {author}): count line-section resources as submitted, without merging "
+                  "sections across member-state files. Each state models its own side of a border section with its own "
+                  "IRI, and the expected counts include both sides.",
+             scope="cross_border_operational_points.rq: adjacentSectionCount",
+             basis="Checked border OPs in 2024-q2 against {author}'s draft: merging sections across files undercounts "
+                   "the border stations relative to their submitted connectivity",
+             reasoning="A cross-border section is reported by both neighbouring states, and each report is a real "
+                       "adjacency in the unified graph, so the count is over submitted section resources."),
+        dict(topic=r"kV|voltage|traction|15\.0|15 ?kV", type="FACT",
+             text="Voltage detail (re {author}): the qualifying threshold is strictly above 15.0 kV in practice, because "
+                  "15 kV 16.7 Hz systems are submitted as 15.0 with a frequency qualifier that the ontology marks as a "
+                  "non-mainline profile; filter with ?kv > 15.0 so those sections are excluded.",
+             scope="qualified_cross_border_points.rq: voltage filter",
+             basis="Inspected traction-system nodes in 2024-q2 for {author}'s query: the 15.0 kV entries all carry the "
+                   "16.7 Hz qualifier",
+             reasoning="The 15 kV AC systems in the data are the low-frequency variant, which the ontology profiles treat "
+                       "separately, so they should not count as qualifying."),
+        dict(topic=r"ORDER BY|sort|-200|sentinel|latitude|longitude", type="FACT",
+             text="Ordering detail (re {author}): rows whose coordinates fall back to -200.0 must sort after all real "
+                  "coordinates; use ORDER BY (?latitude = -200.0) ?latitude ?longitude ?op so the sentinel rows go "
+                  "last, as in the q1 example output layout.",
+             scope="cross_border_operational_points.rq: ORDER BY",
+             basis="Compared {author}'s query output ordering with the q1 bundle's structure: sentinel rows are listed "
+                   "after located points",
+             reasoning="The sentinel is a placeholder, not a coordinate, so sorting it numerically to the top mixes "
+                       "missing data with real points; grouping it last keeps the located points in order."),
+    ],
+
 }
 
 
