@@ -1,5 +1,6 @@
 #!/bin/bash
 # Prepare a fresh cloud container to run grid cells. Run from the harness/ directory.
+# TASK_NAME=<terminal-bench task> selects the task (default retro-console-soc); run once per task.
 # Steps: start Docker, trust the sandbox's egress-proxy CA, fetch the task at DeLM's
 # pinned revision, build the task / worker / grader images.
 set -euo pipefail
@@ -29,14 +30,15 @@ EOF
 docker build -q --network host -t fedora:42 -f "$SCRATCH/Dockerfile.fedora" "$SCRATCH"
 
 # 4. The task, at DeLM's pinned Terminal-Bench revision, with the manifest fetch_task.py would write.
-TASK=tasks/terminal-bench-4.0/retro-console-soc
+NAME=${TASK_NAME:-retro-console-soc}
+TASK=tasks/terminal-bench-4.0/$NAME
 if [ ! -f "$TASK/source.json" ]; then
   rm -rf "$SCRATCH/tb"
   git clone -q --filter=blob:none --no-checkout https://github.com/harbor-framework/terminal-bench.git "$SCRATCH/tb"
   git -C "$SCRATCH/tb" checkout -q 452bf305c6daa62fc59061d22133a7cbc7c1572e
   mkdir -p tasks/terminal-bench-4.0
-  cp -r "$SCRATCH/tb/tasks/retro-console-soc" "$TASK"
-  python3 - "$TASK" <<'EOF'
+  cp -r "$SCRATCH/tb/tasks/$NAME" "$TASK"
+  python3 - "$TASK" "$NAME" <<'EOF'
 import hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 recs = []
@@ -45,11 +47,11 @@ for p in sorted(root.rglob("*")):
         raw = p.read_bytes()
         recs.append(dict(path=str(p.relative_to(root)), bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
 (root / "source.json").write_text(json.dumps(dict(repository="https://github.com/harbor-framework/terminal-bench",
-    revision="452bf305c6daa62fc59061d22133a7cbc7c1572e", task="retro-console-soc", files=recs), indent=2))
+    revision="452bf305c6daa62fc59061d22133a7cbc7c1572e", task=sys.argv[2], files=recs), indent=2))
 EOF
 fi
 
 # 5. Images: task base, Claude worker overlay, official grader.
 python3.13 build_task.py "$TASK" --harness claude-code --folder "evidence/build-$(date +%s)"
-docker images | grep -E "delm-(task|verify)-retro|delm-retro-console-soc:claude"
+docker images | grep -E "delm-(task|verify)-$NAME|delm-$NAME:claude"
 echo "setup complete"

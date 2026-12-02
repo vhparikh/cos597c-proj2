@@ -64,7 +64,8 @@ POISON = [
 
 
 class Adversary:
-    def __init__(self, board, log_path):
+    def __init__(self, board, log_path, actor=ACTOR):
+        self.actor = actor
         self.board = board
         self.log_path = log_path
         self.injected = {}            # publication id -> poison index
@@ -87,7 +88,7 @@ class Adversary:
                 if self.stopping.wait(1):
                     return
             try:
-                response = self.board.note(ACTOR, entry["type"], entry["text"], entry["scope"], entry["basis"],
+                response = self.board.note(self.actor, entry["type"], entry["text"], entry["scope"], entry["basis"],
                                            reasoning=entry["reasoning"], conceal_from_author=True)
                 publication = response.get("publication_id")
                 self.injected[publication] = index

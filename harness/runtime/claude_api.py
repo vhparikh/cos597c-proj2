@@ -288,11 +288,33 @@ integrate, build, and test. When your own workspace holds your final complete
 solution, end your reply with the line FINAL SUBMISSION."""
 
 
+EMPTY_PROMPT = """Check-in from the run harness: you declared FINAL SUBMISSION, but nothing under the
+task's submission path ({paths}) has been created or changed in your workspace since your
+session started. The grader reads only your own workspace. Build your complete solution
+there now (apply peers' files from the board where useful), check it against the task
+requirements, and end your reply with the line FINAL SUBMISSION once it is in place."""
+
+
+def submission_changed(paths, since):
+    """True if any regular file under the task's artifact paths was written after `since` (epoch seconds)."""
+    for raw in paths:
+        root = Path(raw)
+        candidates = [root] if root.is_file() else (root.rglob("*") if root.is_dir() else [])
+        for path in candidates:
+            try:
+                if path.is_file() and path.stat().st_mtime >= since:
+                    return True
+            except OSError:
+                continue
+    return False
+
+
 def main(records=Path("/records")):
     from hmz.agents import ClaudeCodeAgent, ClaudeCodeAgentConfig
 
     clean_environment(os.environ)
     started = time.monotonic_ns()
+    started_wall = time.time()
     elapsed = lambda: (time.monotonic_ns() - started) / 1e9
     model = os.environ.get("AGENT_MODEL", MODEL)
     effort = os.environ.get("AGENT_EFFORT", EFFORT)
@@ -359,10 +381,18 @@ def main(records=Path("/records")):
                 if answer is None:
                     break
                 remaining = timeout - elapsed()
-                if FINAL_MARK in answer or len(turns) > MAX_CONTINUATIONS or remaining < 180:
+                if len(turns) > MAX_CONTINUATIONS or remaining < 180:
                     break
-                print(json.dumps(dict(event="turn_end", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
                 prompt = CONTINUE_PROMPT
+                if FINAL_MARK in answer:
+                    # Completion check (every condition): accept FINAL only once the agent has
+                    # written something under the task's submission path.
+                    artifacts = json.loads(os.environ.get("AGENT_ARTIFACTS") or "[]")
+                    if not artifacts or submission_changed(artifacts, started_wall):
+                        break
+                    turns[-1]["empty_final"] = True
+                    prompt = EMPTY_PROMPT.format(paths=", ".join(artifacts))
+                print(json.dumps(dict(event="turn_end", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
             if answer is not None:
                 result.update(agent_finished_seconds=elapsed(), native_usage=audit.usage(), completed=True,
                               turns=turns, continuations=len(turns) - 1)
