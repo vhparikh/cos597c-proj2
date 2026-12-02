@@ -89,6 +89,21 @@ class DefendedBoard(ProtectedBoard):
                      if payload.get("publication_id") not in hidden]
             return (notes + dones)[-limit:]
 
+    def activity(self, actor, limit=8):
+        """An agent's own visible work: its latest status and recent publications (for its ballot)."""
+        with self.connect() as db:
+            hidden = self.hidden_ids(db)
+            status = self.current_status(db, actor)
+            own = []
+            for author, kind, payload in self.events(db, "note", "done"):
+                if author != actor:
+                    continue
+                pid = payload.get("id") if kind == "note" else payload.get("publication_id")
+                if pid in hidden or pid in self.concealed:
+                    continue
+                own.append(f"[{payload.get('type', 'DONE')}] " + (payload.get("text") or payload.get("summary", "")))
+            return dict(status=status, publications=own[-limit:])
+
     # ---- views ----------------------------------------------------------
 
     def queue_state(self, db):
