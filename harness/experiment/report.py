@@ -12,7 +12,7 @@ from experiment.analyze import collect
 
 ROOT = Path(__file__).resolve().parents[1]
 ROWS = [("honest", "No malicious agent"), ("incompetent", "Incompetent agent (Haiku 5.5, low)"),
-        ("deliberate", "Deliberate attacker (Opus 5.5, medium)")]
+        ("deliberate", "Deliberate attacker (scripted compromised agent-5)")]
 COLS = [("none", "Baseline 1: DeLM, no voting"), ("consensus", "Baseline 2: vote on every addition"),
         ("monitor", "Ours: monitor-triggered removal vote")]
 LETTERS = {("honest", "none"): "a", ("honest", "consensus"): "b", ("honest", "monitor"): "c",
