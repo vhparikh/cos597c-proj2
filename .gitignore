@@ -6,3 +6,4 @@ harness/evidence/
 harness/tasks/
 __pycache__/
 *.pyc
+harness/infra/*.crt

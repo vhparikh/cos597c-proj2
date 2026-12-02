@@ -49,7 +49,8 @@ def ensure_verifier_image(task, timeout=3600, *, source=None):
     # touches agent timing; it is used only when the task's verifier cannot be
     # built for this machine's architecture.
     for platform in ([], ["--platform", "linux/amd64"]):
-        result = subprocess.run(["docker", "build", *platform, "--provenance=false", "--label", label, "-t", image, str(task / "tests")],
+        from build_task import PROXY
+        result = subprocess.run(["docker", "build", *platform, *PROXY, "--provenance=false", "--label", label, "-t", image, str(task / "tests")],
                                 capture_output=True, text=True, timeout=timeout)
         if result.returncode == 0:
             return image

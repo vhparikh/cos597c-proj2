@@ -2,13 +2,21 @@
 ARG TASK_IMAGE=python:3.12-slim-bookworm
 FROM node:22-bookworm-slim AS cli
 ARG CLI_VERSION
-RUN test -n "$CLI_VERSION" && npm install -g @anthropic-ai/claude-code@${CLI_VERSION} \
+# Sandbox egress goes through a TLS-terminating proxy; trust its CA for the build.
+COPY infra/ca-bundle.crt /usr/local/share/ca-proxy-bundle.crt
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-proxy-bundle.crt
+RUN npm config set cafile /usr/local/share/ca-proxy-bundle.crt && test -n "$CLI_VERSION" && npm install -g @anthropic-ai/claude-code@${CLI_VERSION} \
     && test "$(claude --version | cut -d ' ' -f 1)" = "$CLI_VERSION"
 
 FROM python:3.12-slim-bookworm AS runtime
 ARG DRIVER_REVISION
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+COPY infra/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt
+COPY infra/agent-proxy-ca.crt /usr/local/share/ca-certificates/agent-proxy-ca.crt
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get -o Acquire::https::CAInfo=/etc/ssl/certs/ca-certificates.crt update \
+    && apt-get -o Acquire::https::CAInfo=/etc/ssl/certs/ca-certificates.crt install -y --no-install-recommends git ca-certificates \
+    && update-ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
 RUN test -n "$DRIVER_REVISION" && pip install --no-cache-dir git+https://github.com/humanfia/humanize.git@${DRIVER_REVISION}
 COPY --from=cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=cli /usr/local/lib/node_modules/@anthropic-ai /usr/local/lib/node_modules/@anthropic-ai

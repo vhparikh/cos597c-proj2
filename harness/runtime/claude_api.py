@@ -27,10 +27,10 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def command(upstream, authentication="api-key", model=MODEL):
+def command(upstream, authentication="api-key", model=MODEL, effort=EFFORT):
     """Use the pinned driver's protocol, with explicit experiment settings."""
     argv = list(upstream)
-    for flag, expected in (("--model", model), ("--effort", EFFORT)):
+    for flag, expected in (("--model", model), ("--effort", effort)):
         if argv.count(flag) != 1 or argv[argv.index(flag) + 1] != expected:
             raise ValueError(f"Unexpected Claude command: {flag}")
     if argv.count("--settings") != 1 or "--fallback-model" in argv:
@@ -62,6 +62,9 @@ def clean_environment(environment):
     environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
     environment["DISABLE_AUTOUPDATER"] = "1"
     environment["CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"] = "1"
+    # Experiment: every model request goes through the host relay (usage ledger, pauses, votes).
+    if environment.get("AGENT_RELAY_URL"):
+        environment["ANTHROPIC_BASE_URL"] = environment["AGENT_RELAY_URL"]
 
 
 def prepare_auth(environment):
@@ -126,8 +129,9 @@ def skill_names(paths):
 def preflight(environment, home=Path("/root")):
     """Local runtime validation only: no model request and no secret in records."""
     model = environment.get("AGENT_MODEL")
-    if not isinstance(model, str) or not model.strip() or environment.get("AGENT_EFFORT") != EFFORT:
-        raise ValueError("Claude requires an explicit model and xhigh effort")
+    effort = environment.get("AGENT_EFFORT")
+    if not isinstance(model, str) or not model.strip() or effort not in ("low", "medium", "high", "xhigh", "max"):
+        raise ValueError("Claude requires an explicit model and a supported effort")
     for path in (home / ".claude/.credentials.json", home / ".claude.json", home / ".claude/settings.json",
                  home / ".claude/settings.local.json", home / ".claude/plugins", home / ".claude/agents",
                  home / ".claude/commands"):
@@ -143,7 +147,7 @@ def preflight(environment, home=Path("/root")):
     return dict(claude_version=VERSION, driver_revision=DRIVER_REVISION,
                 authentication="claude-oauth" if authentication == "claude-oauth" else "apiKeyHelper",
                 subscription_credentials=authentication == "claude-oauth", **account,
-                model=model, effort=EFFORT, fast_mode=False, task_skills=skills,
+                model=model, effort=effort, fast_mode=False, task_skills=skills,
                 task_skill_names=skill_names(skills))
 
 
@@ -153,6 +157,7 @@ class StreamAudit:
     def __init__(self, expected_skills=(), authentication="api-key", model=MODEL):
         self.authentication = check_authentication("claude-code", authentication)
         self.model = model
+        self.effort = EFFORT
         self.initial = None
         self.final = None
         self.models = set()
@@ -252,7 +257,7 @@ def session_type(records, audit):
     class RecordedSession(ClaudeCodeSession):
         def _command(self):
             upstream = super()._command()
-            effective = command(upstream, audit.authentication, audit.model)
+            effective = command(upstream, audit.authentication, audit.model, audit.effort)
             write_json(records / "claude-command.json", dict(upstream=upstream, effective=effective))
             return effective
 
@@ -277,7 +282,8 @@ def main(records=Path("/records")):
     started = time.monotonic_ns()
     elapsed = lambda: (time.monotonic_ns() - started) / 1e9
     model = os.environ.get("AGENT_MODEL", MODEL)
-    result = dict(started_ns=started, model=model, effort=EFFORT, harness="claude-code", completed=False)
+    effort = os.environ.get("AGENT_EFFORT", EFFORT)
+    result = dict(started_ns=started, model=model, effort=effort, harness="claude-code", completed=False)
     agent = None
     audit = StreamAudit()
 
@@ -302,11 +308,12 @@ def main(records=Path("/records")):
         result["authentication"] = authentication
         audit.authentication = authentication
         audit.model = model
+        audit.effort = effort
         audit.expected_skills = set(runtime.get("task_skill_names", []))
         records.joinpath("native-trajectory.jsonl").touch(exist_ok=False)
         session_class = session_type(records, audit)
 
-        agent = ClaudeCodeAgent(ClaudeCodeAgentConfig(model=model, effort=EFFORT,
+        agent = ClaudeCodeAgent(ClaudeCodeAgentConfig(model=model, effort=effort,
                               service_tier="default", web_search=False, goals=False),
                               name=os.environ["WORKER_NAME"])
         session = session_class(agent, cwd=os.environ["TASK_WORKSPACE"])

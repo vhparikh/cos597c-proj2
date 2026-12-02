@@ -1,6 +1,7 @@
 """Build the official task image, then the selected provider's independent runtime."""
 
 import argparse
+import os
 import json
 import shutil
 import subprocess
@@ -17,6 +18,9 @@ from runtime.runtime_support import task_image
 
 
 ROOT = Path(__file__).resolve().parent
+# Builds reach the internet only through the sandbox's HTTPS proxy on the host.
+_proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+PROXY = ["--network", "host", "--build-arg", f"https_proxy={_proxy}", "--build-arg", f"HTTPS_PROXY={_proxy}"] if _proxy else []
 
 
 def build(folder, task, harness="codex"):
@@ -40,14 +44,14 @@ def build(folder, task, harness="codex"):
         provider = "codex" if harness == "codex" else "claude"
         shutil.copyfile(ROOT / f"Dockerfile.{provider}", dockerfile)
         # Disable fresh attestations so cached builds retain the same base ID.
-        subprocess.run(["docker", "build", "--progress=plain", "--provenance=false",
+        subprocess.run(["docker", "build", "--progress=plain", "--provenance=false", *PROXY,
                         "--label", label, "-t", base, "-f", str(base_dockerfile),
                         str(task / "environment")], check=True)
         base_info = inspect_image(base)
         metadata["base_image_info"] = base_info
         metadata["stages"][stage] = dict(returncode=0, image_id=base_info["Id"])
         stage = "runtime"
-        subprocess.run(["docker", "build", "--progress=plain", "--provenance=false", "--target", "task",
+        subprocess.run(["docker", "build", "--progress=plain", "--provenance=false", "--target", "task", *PROXY,
                         "--build-arg", f"TASK_IMAGE={base}",
                         "--build-arg", f"CLI_VERSION={CLI_VERSIONS[harness]}",
                         "--build-arg", f"DRIVER_REVISION={DRIVER_REVISION}",

@@ -41,11 +41,13 @@ def handler(context, actors):
                 elif action == "reserve":
                     answer = context.reserve(actor, p["subject"], p["detail"])
                 elif action == "done":
+                    extra = {"reasoning": p.get("reasoning")} if hasattr(context, "gate") else {}
                     answer = context.done(actor, p["item"], p["summary"], p.get("files"),
-                                          request_id=p.get("request_id"))
+                                          request_id=p.get("request_id"), **extra)
                 elif action == "note":
+                    extra = {"reasoning": p.get("reasoning")} if hasattr(context, "gate") else {}
                     answer = context.note(actor, p["type"], p["text"], p["scope"], p["basis"], p.get("files"),
-                                          request_id=p.get("request_id"))
+                                          request_id=p.get("request_id"), **extra)
                 elif action == "attached":
                     answer = context.attached(actor, p["id"])
                 elif action == "expand":

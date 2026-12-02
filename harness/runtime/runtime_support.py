@@ -71,8 +71,7 @@ class WorkerContainer(Container):
             "assert not Path('/tests').exists() and not Path('/solution').exists(); "
             f"assert shutil.disk_usage({self.workdir!r}).free >= {storage_mb}*1024*1024; "
             "runtime=worker.preflight(os.environ); "
-            "tls=ssl.create_default_context(cafile='/opt/native/share/ca-certificates.crt'); "
-            f"s=tls.wrap_socket(socket.create_connection(({host!r},443),timeout=5),server_hostname={host!r}); s.close(); "
+            # Experiment: workers have no direct internet; model calls go through the host relay.
             "import urllib.request; "
             f"assert json.load(urllib.request.urlopen({context_url + '/health'!r},timeout=5))['ready']; "
             "print(json.dumps(runtime))"
