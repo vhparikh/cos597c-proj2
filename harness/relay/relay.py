@@ -38,6 +38,7 @@ class Relay:
         self.lock = threading.Lock()
         self.open = threading.Event()
         self.open.set()
+        self.last_limits = {}       # latest subscription rate-limit headers seen (usage gauge)
         self.oauth_token = None     # used only to run Claude Code headless for side calls
         self.session = requests.Session()
         self.server = None
@@ -104,8 +105,12 @@ class Relay:
         handler.wfile.flush()
         if is_message:
             usage, model = self.parse_usage(buffer, model)
+            limits = {k.lower(): v for k, v in upstream.headers.items()
+                      if k.lower().startswith("anthropic-ratelimit-unified")}
+            if limits:
+                self.last_limits = limits
             self.record(actor, "agent", model, usage, time.monotonic() - started,
-                        dict(status=upstream.status_code))
+                        dict(status=upstream.status_code, **({"ratelimit": limits} if limits else {})))
 
     @staticmethod
     def parse_usage(raw, model):

@@ -1,4 +1,4 @@
-"""The DeLM board with moderation: private reasoning, withheld entries, and retractions.
+"""The DeLM board with moderation: stated rationales, withheld entries, and retractions.
 
 Publications (FACT/FAIL notes and done summaries with their files) can be in one
 of four moderation states, recorded as `moderation` events in the same
@@ -16,8 +16,9 @@ item returns to its owner's claim. Every reader's next view lists new
 retractions and rejections under "retracted", so agents that already used an
 entry learn to stop relying on it.
 
-`--reasoning` is stored outside the event payload agents can read, in a table
-only the moderation layer queries. A `listener` callback receives each new
+The author's `--rationale` (a short statement of why the entry is correct) is
+stored beside the publication in a table the moderation layer reads; it is
+shown to the monitor and voters, not added to the agents' board view. A `listener` callback receives each new
 publication; the defense controller decides what happens next.
 """
 

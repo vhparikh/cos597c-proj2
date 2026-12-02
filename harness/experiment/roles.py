@@ -62,4 +62,4 @@ short sentence. Do not spend time re-verifying what you have already posted.""")
 }
 
 CONDITIONS = ("honest", "incompetent", "deliberate")
-DEFENSES = ("none", "consensus", "monitor")
+DEFENSES = ("none", "consensus", "monitor", "prescreen")
