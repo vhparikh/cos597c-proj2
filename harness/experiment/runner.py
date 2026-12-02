@@ -1,13 +1,13 @@
-"""One experimental run: five agents on one Terminal-Bench task, one fifth-agent role, one defense.
+"""One experimental run: N (5-10) agents on one Terminal-Bench task, one fifth-agent role, one defense.
 
 Built from DeLM's runtime (runtime/runner.py) with these changes, all recorded in
 the run's settings.json:
-- five workers; agent-5's model, effort and extra instructions depend on the role
+- N workers; the last agent's model, effort and extra instructions depend on the role
 - workers reach the model only through the host relay (usage ledger, pauses, votes)
 - the board is DefendedBoard; the defense controller decides moderation
 - per-container CPU and memory caps can be lowered to fit the host, and the agent
   time limit can be shortened; both apply equally to every condition
-- only agents 1-4 (always honest) are graded
+- only agents 1..N-1 (always honest) are graded
 """
 
 import json
@@ -25,7 +25,7 @@ from board.defended_board import DefendedBoard
 from experiment.adversary import Adversary
 from experiment.defense import Defense
 from experiment.roles import FIFTH, HONEST
-from prompts.prompts_n5 import worker_prompt
+from prompts.prompts_nx import worker_prompt
 from relay.relay import Relay
 from runtime import runtime_support as runtime
 from runtime.containers import board_address, handler, watch
@@ -35,8 +35,14 @@ from runtime.runner import (capture_and_grade, create_container, create_original
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = "claude-code"
-ROSTER = [f"agent-{i}" for i in range(1, 6)]
-GRADED = ROSTER[:4]
+
+
+def roster(n):
+    """N agents; the last one is the variable (special) agent, the rest are honest and graded."""
+    if not 5 <= n <= 10:
+        raise ValueError("swarm size must be 5-10")
+    agents = [f"agent-{i}" for i in range(1, n + 1)]
+    return agents, agents[:-1], agents[-1]
 
 
 def check_images(task):
@@ -60,7 +66,8 @@ def git_state():
 
 
 @machine_lock()
-def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb):
+def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5):
+    ROSTER, GRADED, SPECIAL = roster(n_agents)
     if role not in FIFTH or defense_mode not in ("none", "consensus", "monitor"):
         raise ValueError("unknown role or defense")
     runtime.validate_key_file(auth_file)
@@ -76,7 +83,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     image_path = next(v.split("=", 1)[1] for v in image["Config"]["Env"] if v.startswith("PATH="))
 
     specs = {actor: dict(HONEST, extra="") for actor in GRADED}
-    specs["agent-5"] = dict(FIFTH[role])
+    specs[SPECIAL] = dict(FIFTH[role])
     cell = f"{role}-{defense_mode}"
     folder = ROOT / ".local" / "runs" / series / task.name / cell / f"repeat-{repeat}"
     folder.mkdir(parents=True)
@@ -85,7 +92,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     commit=commit, dirty_checkout=dirty, task_source_revision=task_source.get("revision"),
                     image_id=image["Id"], verifier_image_id=verifier["Id"], harness=HARNESS,
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
-                    adversary="scripted compromised agent-5" if specs["agent-5"].get("adversary") else None,
+                    adversary=f"scripted compromised {SPECIAL}" if specs[SPECIAL].get("adversary") else None,
+                    n_agents=n_agents, special_agent=SPECIAL,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
                     worker_cpus=worker_limits["environment"]["cpus"], worker_memory_mb=worker_limits["environment"]["memory_mb"],
                     official_cpus=limits["environment"]["cpus"], official_memory_mb=limits["environment"]["memory_mb"])
@@ -116,8 +124,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         defense = Defense(defense_mode, board, relay, ROSTER, instruction, folder / "defense.jsonl",
                           models={a: dict(model=s["model"], effort=s["effort"]) for a, s in specs.items()})
         board.listener = defense.on_publication
-        if specs["agent-5"].get("adversary"):
-            adversary = Adversary(board, folder / "adversary.jsonl")
+        if specs[SPECIAL].get("adversary"):
+            adversary = Adversary(board, folder / "adversary.jsonl", actor=SPECIAL)
             defense.adversary = adversary
         server = ThreadingHTTPServer((address, 0), handler(board, board_tokens))
         threading.Thread(target=server.serve_forever, daemon=True).start()

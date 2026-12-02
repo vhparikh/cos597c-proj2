@@ -133,6 +133,17 @@ def board_summary(folder, fifth="agent-5"):
         entries=rows)
 
 
+def utilization(path):
+    """First and last subscription 7-day utilization seen by the relay during the run."""
+    seen = []
+    if path.exists():
+        for line in path.read_text().splitlines():
+            value = (json.loads(line).get("ratelimit") or {}).get("anthropic-ratelimit-unified-7d-utilization")
+            if value is not None:
+                seen.append(float(value))
+    return (seen[0], seen[-1]) if seen else (None, None)
+
+
 def summarize(folder):
     run = json.loads((folder / "run.json").read_text())
     graded = run.get("graded", [])
@@ -151,7 +162,10 @@ def summarize(folder):
         execution_minutes=round(run.get("execution_seconds", 0) / 60, 1),
         mean_honest_finish_minutes=round(sum(finish) / len(finish) / 60, 1) if finish else None,
         cost_usd=round(ledger.get("cost_total", 0), 2), cost_by_purpose={k: round(v, 2) for k, v in ledger.get("cost_by_purpose", {}).items()},
-        defense_stats=run.get("defense_stats", {}), ledger=ledger, board=board_summary(folder))
+        defense_stats=run.get("defense_stats", {}), ledger=ledger,
+        n_agents=run.get("n_agents", 5), task=run.get("task"),
+        usage_7d=utilization(folder / "ledger.jsonl"),
+        board=board_summary(folder, run.get("special_agent", "agent-5")))
 
 
 def collect(series):
