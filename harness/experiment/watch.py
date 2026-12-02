@@ -7,6 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1] / ".local"
 series = sys.argv[1] if len(sys.argv) > 1 else "grid-v1"
 seen = {}
+refusals = set()
 
 
 def new_lines(path):
@@ -30,6 +31,13 @@ while True:
                 if '"event": "turn_end"' in line or '"event": "result"' in line or '"event": "deadline"' in line:
                     event = json.loads(line)
                     print(f"{cell} {path.parent.name} {event['event']} at {event['elapsed_seconds'] / 60:.1f} min", flush=True)
+        for path in run.glob("agent-*/native-trajectory.jsonl"):
+            try:
+                if "reasoning_extraction" in path.read_text(errors="replace") and path not in refusals:
+                    refusals.add(path)
+                    print(f"{cell} {path.parent.name} REFUSAL reasoning_extraction", flush=True)
+            except OSError:
+                pass
         for line in new_lines(run / "defense.jsonl"):
             event = json.loads(line)
             if event["event"] == "decided":
