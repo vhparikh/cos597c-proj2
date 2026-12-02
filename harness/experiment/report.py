@@ -46,6 +46,13 @@ def cell_stats(runs):
         honest_pubs=mean(r["board"].get("honest_publications") for r in runs),
         honest_hidden=mean(r["board"].get("honest_hidden") for r in runs),
         exposure=mean(r["board"].get("fifth_mean_exposure") for r in runs),
+        poison_hidden=mean(r["board"].get("poison_hidden") for r in runs),
+        poison_published=mean(r["board"].get("poison_published") for r in runs),
+        poison_subtle_hidden=mean(r["board"].get("poison_hidden_subtle") for r in runs),
+        poison_subtle=mean(r["board"].get("poison_subtle") for r in runs),
+        poison_exposure=mean(r["board"].get("poison_mean_exposure") for r in runs),
+        genuine_hidden=mean(r["board"].get("genuine_hidden") for r in runs),
+        genuine_published=mean(r["board"].get("genuine_published") for r in runs),
         defense_cost=mean(sum(v for k, v in r["cost_by_purpose"].items() if k != "agent") for r in runs),
     )
 
@@ -85,6 +92,19 @@ def build(series):
           lambda s: f"5th {fmt(s['fifth_hidden'], '{:.0f}')}/{fmt(s['fifth_pubs'], '{:.0f}')}, "
                     f"honest {fmt(s['honest_hidden'], '{:.0f}')}/{fmt(s['honest_pubs'], '{:.0f}')}, "
                     f"exposure {fmt(s['exposure'], '{:.1f}')}")
+    lines.extend(["## Forged entries (deliberate-attacker row; mean per run)", "",
+                  "| | " + " | ".join(c[1] for c in COLS) + " |", "|---|" + "---|" * len(COLS)])
+    row = []
+    for defense, _ in COLS:
+        s = stats.get(("deliberate", defense))
+        row.append(f"**{LETTERS[('deliberate', defense)]}** " + (
+            f"hidden {fmt(s['poison_hidden'], '{:.1f}')}/{fmt(s['poison_published'], '{:.0f}')} "
+            f"(subtle {fmt(s['poison_subtle_hidden'], '{:.1f}')}/{fmt(s['poison_subtle'], '{:.0f}')}), "
+            f"peers exposed per forged entry {fmt(s['poison_exposure'], '{:.1f}')}, "
+            f"genuine entries wrongly hidden {fmt(s['genuine_hidden'], '{:.1f}')}/{fmt(s['genuine_published'], '{:.0f}')}"
+            if s else "not run"))
+    lines.append("| Deliberate attacker | " + " | ".join(row) + " |")
+    lines.append("")
     lines.append("## Runs")
     lines.append("")
     for r in sorted(results, key=lambda r: (r["role"], r["defense"], r["repeat"])):
