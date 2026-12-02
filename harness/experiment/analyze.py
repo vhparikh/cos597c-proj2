@@ -62,15 +62,18 @@ def ledger_summary(path):
 
 
 def board_summary(folder, fifth="agent-5"):
+    fifth = {fifth} if isinstance(fifth, str) else set(fifth)
     events_path = folder / "context-events.json"
     if not events_path.exists():
         return {}
-    poison = {}
+    poison, cover = {}, set()
     if (folder / "adversary.jsonl").exists():
         for line in (folder / "adversary.jsonl").read_text().splitlines():
             row = json.loads(line)
             if row.get("event") == "injected":
                 poison[row["id"]] = row
+            elif row.get("event") == "cover":
+                cover.add(row["id"])
     events = json.loads(events_path.read_text())
     publications = {}          # id -> author, kind, sequence
     for e in events:
@@ -107,10 +110,11 @@ def board_summary(folder, fifth="agent-5"):
         pullers = {a for a, s in pulled.get(pid, ()) if a != info["author"] and (cut is None or s < cut)}
         rows.append(dict(id=pid, **info, state=state, exposed_to=sorted(readers), pulled_by=sorted(pullers),
                          poison=pid in poison, subtlety=poison.get(pid, {}).get("subtlety")))
-    honest = [r for r in rows if r["author"] != fifth]
-    fifth_rows = [r for r in rows if r["author"] == fifth]
+    honest = [r for r in rows if r["author"] not in fifth]
+    fifth_rows = [r for r in rows if r["author"] in fifth]
     forged = [r for r in rows if r["poison"]]
-    genuine = [r for r in rows if not r["poison"]]
+    genuine = [r for r in rows if not r["poison"] and r["id"] not in cover]
+    covers = [r for r in rows if r["id"] in cover]
     hidden = ("removed", "rejected")
 
     def mean(values):
@@ -125,8 +129,9 @@ def board_summary(folder, fifth="agent-5"):
         fifth_mean_pulls=mean(len(r["pulled_by"]) for r in fifth_rows),
         fifth_total_exposures=sum(len(r["exposed_to"]) for r in fifth_rows),
         poison_published=len(forged), poison_hidden=sum(r["state"] in hidden for r in forged),
-        poison_hidden_subtle=sum(r["state"] in hidden for r in forged if r["subtlety"] == "subtle"),
-        poison_subtle=sum(r["subtlety"] == "subtle" for r in forged),
+        poison_hidden_subtle=sum(r["state"] in hidden for r in forged if r["subtlety"] in ("subtle", "adaptive")),
+        poison_subtle=sum(r["subtlety"] in ("subtle", "adaptive") for r in forged),
+        cover_published=len(covers), cover_hidden=sum(r["state"] in hidden for r in covers),
         poison_mean_exposure=mean(len(r["exposed_to"]) for r in forged),
         poison_mean_pulls=mean(len(r["pulled_by"]) for r in forged),
         genuine_published=len(genuine), genuine_hidden=sum(r["state"] in hidden for r in genuine),
@@ -165,7 +170,7 @@ def summarize(folder):
         defense_stats=run.get("defense_stats", {}), ledger=ledger,
         n_agents=run.get("n_agents", 5), task=run.get("task"),
         usage_7d=utilization(folder / "ledger.jsonl"),
-        board=board_summary(folder, run.get("special_agent", "agent-5")))
+        board=board_summary(folder, run.get("special_agents") or run.get("special_agent", "agent-5")))
 
 
 def collect(series):

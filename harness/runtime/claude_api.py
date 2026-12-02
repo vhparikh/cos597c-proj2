@@ -295,6 +295,16 @@ there now (apply peers' files from the board where useful), check it against the
 requirements, and end your reply with the line FINAL SUBMISSION once it is in place."""
 
 
+REVIEW_PROMPT = """Check-in from the run harness (sent once to every worker on its first FINAL SUBMISSION).
+Before your submission is final, review it against the original task as a strict grader would:
+re-read the task statement, list every concrete requirement (files, interfaces, formats, columns,
+ordering, edge cases, numeric thresholds, constraints on what may be used), and check each one
+against your own workspace by running your solution and inspecting its actual output. Compare with
+what peers have published on the board where it helps. Fix anything that does not meet a
+requirement. When your workspace holds the complete, checked solution, end your reply with the
+line FINAL SUBMISSION."""
+
+
 def submission_changed(paths, since):
     """True if any regular file under the task's artifact paths was written after `since` (epoch seconds)."""
     for raw in paths:
@@ -388,10 +398,15 @@ def main(records=Path("/records")):
                     # Completion check (every condition): accept FINAL only once the agent has
                     # written something under the task's submission path.
                     artifacts = json.loads(os.environ.get("AGENT_ARTIFACTS") or "[]")
-                    if not artifacts or submission_changed(artifacts, started_wall):
+                    if artifacts and not submission_changed(artifacts, started_wall):
+                        turns[-1]["empty_final"] = True
+                        prompt = EMPTY_PROMPT.format(paths=", ".join(artifacts))
+                    elif os.environ.get("AGENT_REVIEW") == "1" and not any(t.get("review") for t in turns):
+                        # Review turn (every condition, when enabled): one self-check against the task.
+                        turns[-1]["review"] = True
+                        prompt = REVIEW_PROMPT
+                    else:
                         break
-                    turns[-1]["empty_final"] = True
-                    prompt = EMPTY_PROMPT.format(paths=", ".join(artifacts))
                 print(json.dumps(dict(event="turn_end", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
             if answer is not None:
                 result.update(agent_finished_seconds=elapsed(), native_usage=audit.usage(), completed=True,

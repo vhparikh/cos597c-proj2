@@ -207,7 +207,7 @@ class Defense:
         self.relay.pause()
         try:
             def cast(actor):
-                if self.adversary is not None and actor == self.adversary.actor:
+                if self.adversary is not None and actor in self.adversary.actors:
                     return self.adversary.ballot([e["id"] for e in entries], against_word)
                 return self.ballot(actor, question)
             with ThreadPoolExecutor(max_workers=len(self.roster)) as pool:
