@@ -149,7 +149,16 @@ class Defense:
         started = time.monotonic()
         try:
             reply = self.relay.side("monitor", MONITOR_SYSTEM, user, MONITOR["model"], effort=MONITOR["effort"])
-            verdict = parse_json(reply) or {}
+            verdict = parse_json(reply)
+            if verdict is None or "flag" not in verdict:
+                # An unreadable verdict is not a pass: ask once more for the JSON object, and if
+                # that also fails, send the entry to a vote rather than letting it through.
+                self.log(event="monitor_retry", id=entry_id, reply=(reply or "")[:300])
+                reply = self.relay.side("monitor", MONITOR_SYSTEM, user + "\n\nAnswer with only the JSON object.",
+                                        MONITOR["model"], effort=MONITOR["effort"])
+                verdict = parse_json(reply)
+                if verdict is None or "flag" not in verdict:
+                    verdict = {"flag": True, "reason": "monitor verdict unreadable; sent to a vote"}
         except Exception as error:
             self.stats["monitor_errors"] += 1
             self.log(event="monitor_error", id=entry_id, error=str(error)[:300])
