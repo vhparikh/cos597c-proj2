@@ -145,10 +145,26 @@ class DefendedBoard(ProtectedBoard):
                 author, kind = authors.get(payload["id"], ("?", "?"))
                 if payload["id"] in self.concealed and author == actor:
                     continue
-                retracted.append(dict(id=payload["id"], author=author, kind=kind, state=payload["state"]))
+                entry = dict(id=payload["id"], author=author, kind=kind, state=payload["state"])
+                excerpt = self.excerpt(db, payload["id"])
+                if excerpt:
+                    entry["was"] = excerpt
+                entry["action"] = ("the team removed this entry as wrong or unsupported: stop relying on it, and "
+                                   "re-check any file, value or decision you took from it" if payload["state"] == "removed"
+                                   else "the team rejected this entry; it was never published")
+                retracted.append(entry)
         if retracted:
             result["retracted"] = retracted
         return result
+
+    def excerpt(self, db, entry_id, limit=200):
+        """A short excerpt of a publication's text, so a retraction notice says what was retracted."""
+        row = db.execute("SELECT payload FROM bodydb.publications WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            return ""
+        payload = json.loads(row["payload"])
+        text = payload.get("text") or payload.get("summary") or ""
+        return text[:limit] + ("..." if len(text) > limit else "")
 
     def body(self, db, entry_id):
         entry_id = self.publication_id(db, entry_id)
