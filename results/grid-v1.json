@@ -17,31 +17,31 @@
     "timed_out": [],
     "execution_minutes": 0.0,
     "mean_honest_finish_minutes": null,
-    "cost_usd": 0.09,
+    "cost_usd": 3.53,
     "cost_by_purpose": {
-      "agent": 0.09
+      "agent": 3.53
     },
     "defense_stats": {},
     "ledger": {
-      "cost_total": 0.091698,
+      "cost_total": 3.5262832000000004,
       "cost_by_purpose": {
-        "agent": 0.091698
+        "agent": 3.5262832000000004
       },
       "cost_by_actor": {
-        "agent-5": 0.0150225,
-        "agent-1": 0.0183997,
-        "agent-3": 0.0218776,
-        "agent-2": 0.0219248,
-        "agent-4": 0.014473399999999999
+        "agent-5": 0.11387670000000003,
+        "agent-1": 1.1079804999999998,
+        "agent-3": 1.1469283,
+        "agent-2": 1.0828525,
+        "agent-4": 0.0746452
       },
       "calls": {
-        "agent": 17
+        "agent": 80
       },
       "tokens": {
-        "input_tokens": 34,
-        "output_tokens": 3218,
-        "cache_read_input_tokens": 347580,
-        "cache_creation_input_tokens": 6173
+        "input_tokens": 160,
+        "output_tokens": 211945,
+        "cache_read_input_tokens": 3894772,
+        "cache_creation_input_tokens": 254259
       },
       "agent_paused_seconds": {}
     },
