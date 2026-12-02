@@ -227,7 +227,9 @@ failure remains, preserve that candidate and submit. An optional stronger result
 ongoing search does not delay a complete submission. Prevent exploratory work from
 changing the submitted output. Close any claim with done; use a note for corrections
 to an already-closed item. Give a concise final answer with required explanations
-and known limitations. Other workers still working do not block your submission."""
+and known limitations, and end it with the line FINAL SUBMISSION once your own
+workspace holds your complete solution. Other workers still working do not block
+your submission."""
 
 STARTUP_A = """Inspect the original task and existing files to choose the simplest viable approach
 and identify complementary outputs. Read useful peer findings. Reserve your output

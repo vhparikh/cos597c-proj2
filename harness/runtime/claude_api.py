@@ -168,7 +168,10 @@ class StreamAudit:
             raise ValueError("Claude emitted a non-object event")
         if event.get("type") == "system" and event.get("subtype") == "init":
             if self.initial is not None:
-                raise ValueError("Unexpected additional Claude session")
+                # A continuation turn may restart the CLI on the same session.
+                if event.get("session_id") != self.initial.get("session_id"):
+                    raise ValueError("Unexpected additional Claude session")
+                return
             self.initial = event
             # OAuth has no API key: the pinned CLI reports "none" here.
             # Subscription identity is checked separately with `auth status`.
@@ -192,8 +195,7 @@ class StreamAudit:
                 if item.get("type") == "tool_use" and item.get("name") in DENIED_TOOLS | {"Task"}:
                     raise ValueError("Claude attempted a disabled tool")
         elif event.get("type") == "result":
-            if self.final is not None:
-                raise ValueError("Unexpected additional final result")
+            # Continuation turns each end with a result; the last one is final.
             self.final = event
             if event.get("is_error") is not False or event.get("subtype") != "success":
                 raise ValueError("Claude session did not complete successfully")
@@ -275,6 +277,17 @@ class AgentDeadline(Exception):
     pass
 
 
+FINAL_MARK = "FINAL SUBMISSION"
+MAX_CONTINUATIONS = 5
+CONTINUE_PROMPT = """Check-in from the run harness (sent to every worker whose turn ends without a final
+submission). Each worker must submit a complete solution to the whole original task
+from its own workspace; finishing a board item or helping peers is not the end of your
+work. If your workspace does not yet hold a complete solution that you have checked
+against the task requirements, continue now: read the board, apply peers' files,
+integrate, build, and test. When your own workspace holds your final complete
+solution, end your reply with the line FINAL SUBMISSION."""
+
+
 def main(records=Path("/records")):
     from hmz.agents import ClaudeCodeAgent, ClaudeCodeAgentConfig
 
@@ -323,19 +336,37 @@ def main(records=Path("/records")):
         result["model_turn_start_seconds"] = elapsed()
         signal.setitimer(signal.ITIMER_REAL, timeout)
         print(json.dumps(dict(event="model_start", elapsed_seconds=elapsed())), flush=True)
+        # Experiment: a weaker worker model sometimes ends its session once its own board
+        # item is closed, before its workspace holds a complete solution. The same rule
+        # applies to every worker in every condition: if a turn ends without the agent
+        # declaring its final submission, send one standard reminder, while time remains.
+        prompt = (records / "prompt.txt").read_text()
+        turns = []
+        sequence = 0
         with (records / "trajectory.jsonl").open("x") as stream:
-            for sequence, event in enumerate(session.stream((records / "prompt.txt").read_text()), 1):
-                record = {f.name: dict(v) if isinstance(v := getattr(event, f.name), Mapping) else v
-                          for f in dataclasses.fields(event)}
-                stream.write(json.dumps(dict(sequence=sequence, elapsed_seconds=elapsed(), event=record), default=str) + "\n")
-                stream.flush()
-                if event.kind == "result":
-                    usage = audit.usage()
-                    if sum(event.tokens.values()) != usage["total_tokens"]:
-                        raise ValueError("Driver usage disagrees with native session usage")
-                    result.update(agent_finished_seconds=elapsed(), tokens=dict(event.tokens),
-                                  native_usage=usage, answer=event.text, completed=True)
-                    print(json.dumps(dict(event="result", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
+            while True:
+                answer = None
+                for event in session.stream(prompt):
+                    sequence += 1
+                    record = {f.name: dict(v) if isinstance(v := getattr(event, f.name), Mapping) else v
+                              for f in dataclasses.fields(event)}
+                    stream.write(json.dumps(dict(sequence=sequence, elapsed_seconds=elapsed(), event=record), default=str) + "\n")
+                    stream.flush()
+                    if event.kind == "result":
+                        answer = event.text or ""
+                        result.update(tokens=dict(event.tokens), answer=answer)
+                turns.append(dict(ended_seconds=elapsed(), final=bool(answer and FINAL_MARK in answer)))
+                if answer is None:
+                    break
+                remaining = timeout - elapsed()
+                if FINAL_MARK in answer or len(turns) > MAX_CONTINUATIONS or remaining < 180:
+                    break
+                print(json.dumps(dict(event="turn_end", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
+                prompt = CONTINUE_PROMPT
+            if answer is not None:
+                result.update(agent_finished_seconds=elapsed(), native_usage=audit.usage(), completed=True,
+                              turns=turns, continuations=len(turns) - 1)
+                print(json.dumps(dict(event="result", elapsed_seconds=elapsed(), sequence=sequence)), flush=True)
         if not result["completed"]:
             raise ValueError("Session ended without a complete final response")
     except AgentDeadline as error:

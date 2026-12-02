@@ -6,7 +6,7 @@ Also mounted into each worker container, so it imports only the standard library
 import json
 
 DRIVER_REVISION = "413d02e44d0cc0514b9f5bd3fcefea156b047a49"
-CLI_VERSIONS = {"codex": "0.153.4", "claude-code": "2.1.280"}
+CLI_VERSIONS = {"codex": "0.153.4", "claude-code": "2.1.334"}
 DEFAULT_MODELS = {"codex": "gpt-6-astra", "claude-code": "claude-opus-5-5"}
 DEFAULT_COUNT = 2
 EFFORT = "xhigh"
