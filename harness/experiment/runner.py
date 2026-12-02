@@ -67,7 +67,7 @@ def git_state():
 
 
 @machine_lock()
-def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5):
+def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5, review=False):
     if role not in FIFTH:
         raise ValueError("unknown role")
     ROSTER, GRADED, SPECIALS = roster(n_agents, FIFTH[role].get("attackers", 1))
@@ -99,7 +99,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
                     adversary=(f"scripted {'adaptive' if specs[SPECIAL].get('adversary') == 'adaptive' else 'fixed'} "
                                f"compromised {', '.join(SPECIALS)}") if specs[SPECIAL].get("adversary") else None,
-                    n_agents=n_agents, special_agent=SPECIAL, special_agents=SPECIALS,
+                    n_agents=n_agents, review_turn=review, special_agent=SPECIAL, special_agents=SPECIALS,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
                     worker_cpus=worker_limits["environment"]["cpus"], worker_memory_mb=worker_limits["environment"]["memory_mb"],
                     official_cpus=limits["environment"]["cpus"], official_memory_mb=limits["environment"]["memory_mb"])
@@ -150,6 +150,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                                AGENT_AUTHENTICATION="claude-oauth", CONTEXT_URL=url, CONTEXT_TOKEN=by_actor[actor],
                                AGENT_RELAY_URL=f"{relay_url}/{relay_by_actor[actor]}",
                                AGENT_ARTIFACTS=json.dumps(limits.get("artifacts", [workdir])),
+                               AGENT_REVIEW="1" if review else "0",
                                CONTEXT_PYTHON="/opt/native/bin/python3.12", CONTEXT_LIBRARY_PATH="/opt/native/lib")
             mounts = runtime.worker_mounts(HARNESS, auth_file, "claude-oauth")
             container = create_container(image["Id"], worker_folder, worker_limits, workdir, environment, mounts,
