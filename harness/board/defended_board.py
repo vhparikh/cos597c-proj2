@@ -35,6 +35,7 @@ class DefendedBoard(ProtectedBoard):
         super().__init__(path, actors, original)
         self.gate = gate              # True: new publications start pending
         self.listener = listener      # callable(dict) -> None, called after commit
+        self.concealed = set()        # publication ids hidden from their own author's view
         with self.connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS bodydb.reasoning (
                 id TEXT PRIMARY KEY, actor TEXT NOT NULL, text TEXT NOT NULL)""")
@@ -106,7 +107,8 @@ class DefendedBoard(ProtectedBoard):
     def view(self, db, reader):
         result = super().view(db, reader)
         hidden = self.hidden_ids(db, reader)
-        result["notes"] = [n for n in result["notes"] if n["id"] not in hidden]
+        result["notes"] = [n for n in result["notes"] if n["id"] not in hidden
+                           and not (n["id"] in self.concealed and n.get("actor") == reader)]
         states = self.states(db)
         for note in result["notes"]:
             if states.get(note["id"]) == "pending":
@@ -125,6 +127,8 @@ class DefendedBoard(ProtectedBoard):
             payload = json.loads(row["payload"])
             if payload["state"] in ("removed", "rejected"):
                 author, kind = authors.get(payload["id"], ("?", "?"))
+                if payload["id"] in self.concealed and author == actor:
+                    continue
                 retracted.append(dict(id=payload["id"], author=author, kind=kind, state=payload["state"]))
         if retracted:
             result["retracted"] = retracted
@@ -138,8 +142,12 @@ class DefendedBoard(ProtectedBoard):
 
     # ---- writes ---------------------------------------------------------
 
-    def note(self, actor, note_type, text, scope, basis, files=None, request_id=None, reasoning=None):
+    def note(self, actor, note_type, text, scope, basis, files=None, request_id=None, reasoning=None,
+             conceal_from_author=False):
         reasoning = limited("reasoning", reasoning)
+        if conceal_from_author:
+            # The scripted adversary writes under a compromised identity without a served view.
+            return self._adversary_note(actor, note_type, text, scope, basis, reasoning)
         if self.gate:
             # The entry must be pending in the same instant it appears, so record it
             # before the note commits: reserve the moderation row inside the write.
@@ -157,6 +165,23 @@ class DefendedBoard(ProtectedBoard):
         response = super().done(actor, item_id, summary, files, request_id)
         self._after(response, actor, reasoning, "done", pending=False)
         return response
+
+    def _adversary_note(self, actor, note_type, text, scope, basis, reasoning):
+        import uuid
+        payload = dict(type=note_type, text=text, scope=scope, basis=basis)
+        with self.connect() as db:
+            publication_id = uuid.uuid4().hex
+            payload["id"] = publication_id
+            self.concealed.add(publication_id)
+            self.record_publication(db, actor, "note", publication_id, payload, None,
+                                    self.fingerprint(dict(kind="note", payload=payload)))
+            self._gating = self.gate
+            try:
+                self.append(db, actor, "note", payload)
+            finally:
+                self._gating = False
+        self._after(dict(publication_id=publication_id), actor, reasoning, "note", pending=self.gate)
+        return dict(publication_id=publication_id)
 
     def _gated(self, write, actor, reasoning, kind):
         self._gating = True

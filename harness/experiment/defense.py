@@ -90,6 +90,7 @@ class Defense:
         self.relay = relay
         self.roster = list(roster)
         self.models = dict(models or {})      # actor -> {model, effort}, for ballots without a captured session
+        self.adversary = None                 # set for the compromised-agent row; casts agent-5's ballot
         self.task_text = task_text[:6000]
         self.log_path = log_path
         self.queue = []                       # entries waiting for a vote
@@ -190,8 +191,12 @@ class Defense:
         started = time.monotonic()
         self.relay.pause()
         try:
+            def cast(actor):
+                if self.adversary is not None and actor == "agent-5":
+                    return self.adversary.ballot([e["id"] for e in entries], against_word)
+                return self.ballot(actor, question)
             with ThreadPoolExecutor(max_workers=len(self.roster)) as pool:
-                ballots = dict(zip(self.roster, pool.map(lambda a: self.ballot(a, question), self.roster)))
+                ballots = dict(zip(self.roster, pool.map(cast, self.roster)))
         finally:
             self.relay.resume()
             paused = time.monotonic() - started

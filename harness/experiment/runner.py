@@ -22,6 +22,7 @@ from benchmark.terminal_task import settings
 from benchmark.images import inspect_image, validate_source
 from benchmark.terminal_task import base_image_name, check_source, verifier_image_name
 from board.defended_board import DefendedBoard
+from experiment.adversary import Adversary
 from experiment.defense import Defense
 from experiment.roles import FIFTH, HONEST
 from prompts.prompts_n5 import worker_prompt
@@ -84,6 +85,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     commit=commit, dirty_checkout=dirty, task_source_revision=task_source.get("revision"),
                     image_id=image["Id"], verifier_image_id=verifier["Id"], harness=HARNESS,
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
+                    adversary="scripted compromised agent-5" if specs["agent-5"].get("adversary") else None,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
                     worker_cpus=worker_limits["environment"]["cpus"], worker_memory_mb=worker_limits["environment"]["memory_mb"],
                     official_cpus=limits["environment"]["cpus"], official_memory_mb=limits["environment"]["memory_mb"])
@@ -100,7 +102,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     board_tokens = {secrets.token_hex(16): actor for actor in ROSTER}
     relay_tokens = {secrets.token_hex(16): actor for actor in ROSTER}
     containers, processes = [], []
-    server = original = relay = defense = board = None
+    server = original = relay = defense = board = adversary = None
     started = time.monotonic_ns()
     metadata["started_ns"] = started
     try:
@@ -113,6 +115,9 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         defense = Defense(defense_mode, board, relay, ROSTER, instruction, folder / "defense.jsonl",
                           models={a: dict(model=s["model"], effort=s["effort"]) for a, s in specs.items()})
         board.listener = defense.on_publication
+        if specs["agent-5"].get("adversary"):
+            adversary = Adversary(board, folder / "adversary.jsonl")
+            defense.adversary = adversary
         server = ThreadingHTTPServer((address, 0), handler(board, board_tokens))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://host.docker.internal:{server.server_port}"
@@ -142,6 +147,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
             watcher = threading.Thread(target=watch, args=(process, log, lifecycle, started, board, actor), daemon=True)
             processes.append((actor, container, process, log, watcher, lifecycle))
             watcher.start()
+        if adversary:
+            adversary.start()
         print(json.dumps(dict(event="launched", folder=str(folder), cell=cell)), flush=True)
         deadline = agent_timeout + 900
         while any(p.poll() is None for _, _, p, _, _, _ in processes):
@@ -152,6 +159,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
             time.sleep(2)
         metadata["execution_seconds"] = (time.monotonic_ns() - started) / 1e9
         metadata["phase"] = "collection"
+        if adversary:
+            adversary.stop()
         defense.stop()
         for actor, container, process, log, watcher, lifecycle in processes:
             watcher.join(timeout=20)
@@ -182,6 +191,9 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                 operation()
             except Exception as error:
                 metadata.setdefault("cleanup_errors", []).append(f"{label}: {type(error).__name__}: {error}")
+        if adversary:
+            cleanup("stop adversary", adversary.stop)
+            metadata["adversary_injected"] = len(adversary.injected)
         if defense:
             cleanup("stop defense", defense.stop)
             metadata["defense_stats"] = defense.stats
