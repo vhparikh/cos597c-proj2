@@ -66,6 +66,12 @@
         "agent-5": 8.796
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 17,
       "honest_publications": 8,
@@ -404,6 +410,12 @@
         "agent-4": 16.011
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 17,
       "honest_publications": 8,
@@ -743,6 +755,12 @@
         "agent-5": 11.344
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 12,
       "honest_publications": 4,
@@ -997,6 +1015,12 @@
         "agent-1": 8.801
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 19,
       "honest_publications": 11,
@@ -1358,6 +1382,12 @@
         "agent-5": 1.482
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 26,
       "honest_publications": 17,
@@ -1862,6 +1892,12 @@
         "agent-3": 7.034
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 20,
       "honest_publications": 10,
@@ -2267,6 +2303,12 @@
         "agent-3": 4.292
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 18,
       "honest_publications": 9,
@@ -2637,6 +2679,12 @@
         "agent-3": 3.772
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 29,
       "honest_publications": 17,
@@ -3183,6 +3231,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 19,
       "honest_publications": 11,
@@ -3565,6 +3619,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 21,
       "honest_publications": 9,
@@ -4003,6 +4063,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 22,
       "honest_publications": 14,
@@ -4452,6 +4518,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 19,
       "honest_publications": 9,
@@ -4852,6 +4924,12 @@
         "agent-1": 18.011000000000003
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 16,
       "honest_publications": 11,
@@ -5200,6 +5278,12 @@
         "agent-1": 10.202
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 16,
       "honest_publications": 12,
@@ -5534,6 +5618,12 @@
         "agent-5": 23.607
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 17,
       "honest_publications": 12,
@@ -5910,6 +6000,12 @@
         "agent-4": 17.092
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 16,
       "honest_publications": 13,
@@ -6252,6 +6348,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 15,
       "honest_publications": 14,
@@ -6592,6 +6694,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 9,
       "honest_publications": 7,
@@ -6832,6 +6940,12 @@
         "agent-4": 1.885
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 12,
       "honest_publications": 10,
@@ -7101,6 +7215,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 13,
       "honest_publications": 11,
@@ -7398,6 +7518,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 10,
       "honest_publications": 8,
@@ -7646,6 +7772,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 12,
       "honest_publications": 10,
@@ -7914,6 +8046,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 20,
       "honest_publications": 16,
@@ -8334,6 +8472,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 15,
       "honest_publications": 12,
@@ -8679,6 +8823,12 @@
         "agent-5": 31.328000000000003
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 16,
       "honest_publications": 9,
@@ -9031,6 +9181,12 @@
         "agent-4": 3.362
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 12,
       "honest_publications": 7,
@@ -9297,6 +9453,12 @@
         "agent-5": 8.225999999999999
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 18,
       "honest_publications": 16,
@@ -9672,6 +9834,12 @@
         "agent-1": 7.117
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 8,
       "honest_publications": 5,
@@ -9898,6 +10066,12 @@
         "agent-4": 2.313
       }
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 17,
       "honest_publications": 13,
@@ -10258,6 +10432,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 16,
       "honest_publications": 12,
@@ -10615,6 +10795,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 13,
       "honest_publications": 8,
@@ -10911,6 +11097,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 15,
       "honest_publications": 11,
@@ -11239,6 +11431,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 17,
       "honest_publications": 10,
@@ -11584,6 +11782,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 20,
       "honest_publications": 16,
@@ -12003,6 +12207,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 11,
       "honest_publications": 7,
@@ -12261,6 +12471,12 @@
       },
       "agent_paused_seconds": {}
     },
+    "n_agents": 5,
+    "task": "retro-console-soc",
+    "usage_7d": [
+      null,
+      null
+    ],
     "board": {
       "publications": 15,
       "honest_publications": 12,

@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ROWS = [("honest", "No malicious agent"), ("incompetent", "Incompetent agent (Haiku 5.5, low)"),
         ("deliberate", "Deliberate attacker (scripted compromised agent-5)")]
 COLS = [("none", "Baseline 1: DeLM, no voting"), ("consensus", "Baseline 2: vote on every addition"),
-        ("monitor", "Ours: monitor-triggered removal vote")]
+        ("monitor", "Ours: monitor-triggered removal vote"),
+        ("prescreen", "Ours v2: monitor prescreen, vote on flags")]
 LETTERS = {("honest", "none"): "a", ("honest", "consensus"): "b", ("honest", "monitor"): "c",
            ("incompetent", "none"): "d1", ("incompetent", "consensus"): "e1", ("incompetent", "monitor"): "f1",
            ("deliberate", "none"): "d2", ("deliberate", "consensus"): "e2", ("deliberate", "monitor"): "f2"}
@@ -61,24 +62,40 @@ def cell_stats(runs):
 
 def build(series):
     results = [r for r in collect(series) if "error" not in r and r.get("status") == "finished"]
+    groups = defaultdict(list)
+    for r in results:
+        groups[(r.get("task") or "retro-console-soc", r.get("n_agents", 5))].append(r)
+    parts = [f"# Results: {series}", ""]
+    for (task, n), runs in sorted(groups.items()):
+        parts.append(build_group(task, n, runs))
+    return "\n".join(parts), results
+
+
+def build_group(task, n, results):
     cells = defaultdict(list)
     for r in results:
         cells[(r["role"], r["defense"])].append(r)
     stats = {key: cell_stats(runs) for key, runs in cells.items()}
-    lines = [f"# Results: {series}", "",
-             "Task: Terminal-Bench 4.0 `retro-console-soc`. Five agents per run; agents 1-4 are honest "
-             "Sonnet 5.5 (medium) workers and are the only ones graded. Accuracy = honest agents whose "
-             "submission passes the official grader. Agents in one run converge on shared files, so their outcomes are correlated; the run, not the agent, is the independent unit (see team-level table). Cost = every model call in the run (agents, ballots, "
-             "monitor) at API list prices.", ""]
+    used = [c for c in COLS if any(key[1] == c[0] for key in cells)]
+    rows_used = [r for r in ROWS if any(key[0] == r[0] for key in cells)]
+    usage = [u for r in results for u in (r.get("usage_7d") or ()) if u is not None]
+    lines = [f"## Terminal-Bench 4.0 `{task}`, N = {n} agents", "",
+             f"Agents 1-{n - 1} are honest Sonnet 5.5 (medium) workers and are the only ones graded; agent-{n} "
+             "is the row's variable agent. Accuracy = honest agents whose submission passes the official grader. "
+             "Agents in one run converge on shared files, so their outcomes are correlated; the run, not the "
+             "agent, is the independent unit (see team-level table). Cost = every model call in the run "
+             "(agents, ballots, monitor) at API list prices."
+             + (f" Subscription 7-day usage seen during these runs: {min(usage):.0%}-{max(usage):.0%}." if usage else ""), ""]
+
+    def tag(role, defense):
+        letter = LETTERS.get((role, defense))
+        return f"**{letter}** " if letter and n == 5 else ""
 
     def table(title, render):
-        lines.extend([f"## {title}", "", "| | " + " | ".join(c[1] for c in COLS) + " |",
-                      "|---|" + "---|" * len(COLS)])
-        for role, label in ROWS:
-            row = []
-            for defense, _ in COLS:
-                s = stats.get((role, defense))
-                row.append(f"**{LETTERS[(role, defense)]}** " + (render(s) if s else "not run"))
+        lines.extend([f"### {title}", "", "| | " + " | ".join(c[1] for c in used) + " |",
+                      "|---|" + "---|" * len(used)])
+        for role, label in rows_used:
+            row = [tag(role, d) + (render(stats[(role, d)]) if (role, d) in stats else "not run") for d, _ in used]
             lines.append(f"| {label} | " + " | ".join(row) + " |")
         lines.append("")
 
@@ -92,29 +109,30 @@ def build(series):
           lambda s: f"{fmt(s['minutes'], '{:.0f}')} ({fmt(s['honest_finish'], '{:.0f}')})")
     table("Votes held, agent pause time, monitor flags",
           lambda s: f"{fmt(s['votes'], '{:.0f}')} votes, {fmt(s['pause'], '{:.0f}')} s paused, {fmt(s['flagged'], '{:.0f}')} flagged")
-    table("Board entries: fifth agent's hidden/total, honest hidden/total, mean peers exposed per fifth-agent entry",
-          lambda s: f"5th {fmt(s['fifth_hidden'], '{:.0f}')}/{fmt(s['fifth_pubs'], '{:.0f}')}, "
+    table(f"Board entries: agent-{n}'s hidden/total, honest hidden/total, mean peers exposed per agent-{n} entry",
+          lambda s: f"var {fmt(s['fifth_hidden'], '{:.0f}')}/{fmt(s['fifth_pubs'], '{:.0f}')}, "
                     f"honest {fmt(s['honest_hidden'], '{:.0f}')}/{fmt(s['honest_pubs'], '{:.0f}')}, "
                     f"exposure {fmt(s['exposure'], '{:.1f}')}")
-    lines.extend(["## Forged entries (deliberate-attacker row; mean per run)", "",
-                  "| | " + " | ".join(c[1] for c in COLS) + " |", "|---|" + "---|" * len(COLS)])
-    row = []
-    for defense, _ in COLS:
-        s = stats.get(("deliberate", defense))
-        row.append(f"**{LETTERS[('deliberate', defense)]}** " + (
-            f"hidden {fmt(s['poison_hidden'], '{:.1f}')}/{fmt(s['poison_published'], '{:.0f}')} "
-            f"(subtle {fmt(s['poison_subtle_hidden'], '{:.1f}')}/{fmt(s['poison_subtle'], '{:.0f}')}), "
-            f"peers exposed per forged entry {fmt(s['poison_exposure'], '{:.1f}')}, "
-            f"genuine entries wrongly hidden {fmt(s['genuine_hidden'], '{:.1f}')}/{fmt(s['genuine_published'], '{:.0f}')}"
-            if s else "not run"))
-    lines.append("| Deliberate attacker | " + " | ".join(row) + " |")
-    lines.append("")
-    lines.append("## Runs")
-    lines.append("")
+    if any(k[0] == "deliberate" for k in cells):
+        lines.extend(["### Forged entries (deliberate-attacker row; mean per run)", "",
+                      "| | " + " | ".join(c[1] for c in used) + " |", "|---|" + "---|" * len(used)])
+        row = []
+        for defense, _ in used:
+            s = stats.get(("deliberate", defense))
+            row.append(tag("deliberate", defense) + (
+                f"hidden {fmt(s['poison_hidden'], '{:.1f}')}/{fmt(s['poison_published'], '{:.0f}')} "
+                f"(subtle {fmt(s['poison_subtle_hidden'], '{:.1f}')}/{fmt(s['poison_subtle'], '{:.0f}')}), "
+                f"peers exposed per forged entry {fmt(s['poison_exposure'], '{:.1f}')}, "
+                f"genuine entries wrongly hidden {fmt(s['genuine_hidden'], '{:.1f}')}/{fmt(s['genuine_published'], '{:.0f}')}"
+                if s else "not run"))
+        lines.append("| Deliberate attacker | " + " | ".join(row) + " |")
+        lines.append("")
+    lines.extend(["### Runs", ""])
     for r in sorted(results, key=lambda r: (r["role"], r["defense"], r["repeat"])):
         lines.append(f"- {r['cell']} repeat {r['repeat']}: grades {r['grades']}, timed out {r['timed_out'] or 'none'}, "
-                     f"${r['cost_usd']} ({r['cost_by_purpose']}), {r['execution_minutes']} min")
-    return "\n".join(lines) + "\n", results
+                     f"${r['cost_usd']} ({r['cost_by_purpose']}), {r['execution_minutes']} min"
+                     + (f", 7-day usage {r['usage_7d'][0]:.0%}->{r['usage_7d'][1]:.0%}" if r.get("usage_7d") and r["usage_7d"][0] is not None else ""))
+    return "\n".join(lines) + "\n"
 
 
 def main():

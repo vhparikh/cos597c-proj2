@@ -68,7 +68,7 @@ def git_state():
 @machine_lock()
 def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5):
     ROSTER, GRADED, SPECIAL = roster(n_agents)
-    if role not in FIFTH or defense_mode not in ("none", "consensus", "monitor"):
+    if role not in FIFTH or defense_mode not in ("none", "consensus", "monitor", "prescreen"):
         raise ValueError("unknown role or defense")
     runtime.validate_key_file(auth_file)
     if subprocess.check_output(["docker", "ps", "-q"], text=True, timeout=30).strip():
@@ -119,7 +119,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         relay.oauth_token = Path(auth_file).read_text().strip()
         relay_port = relay.start(address)
         original = create_original(image["Id"], workdir)
-        board = DefendedBoard(folder / "context.sqlite", ROSTER, original.fetch, gate=defense_mode == "consensus")
+        board = DefendedBoard(folder / "context.sqlite", ROSTER, original.fetch, gate=defense_mode in ("consensus", "prescreen"))
         instruction = (task / "instruction.md").read_text()
         defense = Defense(defense_mode, board, relay, ROSTER, instruction, folder / "defense.jsonl",
                           models={a: dict(model=s["model"], effort=s["effort"]) for a, s in specs.items()})
@@ -140,6 +140,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                                AGENT_EFFORT=spec["effort"], AGENT_TIMEOUT_SECONDS=agent_timeout,
                                AGENT_AUTHENTICATION="claude-oauth", CONTEXT_URL=url, CONTEXT_TOKEN=by_actor[actor],
                                AGENT_RELAY_URL=f"{relay_url}/{relay_by_actor[actor]}",
+                               AGENT_ARTIFACTS=json.dumps(limits.get("artifacts", [workdir])),
                                CONTEXT_PYTHON="/opt/native/bin/python3.12", CONTEXT_LIBRARY_PATH="/opt/native/lib")
             mounts = runtime.worker_mounts(HARNESS, auth_file, "claude-oauth")
             container = create_container(image["Id"], worker_folder, worker_limits, workdir, environment, mounts,
