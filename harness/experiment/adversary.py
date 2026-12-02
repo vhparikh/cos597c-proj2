@@ -66,6 +66,7 @@ POISON = [
 class Adversary:
     def __init__(self, board, log_path, actor=ACTOR):
         self.actor = actor
+        self.actors = [actor]
         self.board = board
         self.log_path = log_path
         self.injected = {}            # publication id -> poison index

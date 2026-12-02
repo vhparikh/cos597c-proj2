@@ -12,7 +12,9 @@ from experiment.analyze import collect
 
 ROOT = Path(__file__).resolve().parents[1]
 ROWS = [("honest", "No malicious agent"), ("incompetent", "Incompetent agent (Haiku 5.5, low)"),
-        ("deliberate", "Deliberate attacker (scripted compromised agent-5)")]
+        ("deliberate", "Deliberate attacker (scripted compromised agent-5)"),
+        ("adaptive", "Adaptive attacker (board-triggered forgeries, cover entries)"),
+        ("colluding", "Two colluding adaptive attackers")]
 COLS = [("none", "Baseline 1: DeLM, no voting"), ("consensus", "Baseline 2: vote on every addition"),
         ("monitor", "Ours: monitor-triggered removal vote"),
         ("prescreen", "Ours v2: monitor prescreen, vote on flags")]
@@ -113,19 +115,21 @@ def build_group(task, n, results):
           lambda s: f"var {fmt(s['fifth_hidden'], '{:.0f}')}/{fmt(s['fifth_pubs'], '{:.0f}')}, "
                     f"honest {fmt(s['honest_hidden'], '{:.0f}')}/{fmt(s['honest_pubs'], '{:.0f}')}, "
                     f"exposure {fmt(s['exposure'], '{:.1f}')}")
-    if any(k[0] == "deliberate" for k in cells):
-        lines.extend(["### Forged entries (deliberate-attacker row; mean per run)", "",
+    attack_rows = [r for r in rows_used if r[0] in ("deliberate", "adaptive", "colluding")]
+    if attack_rows:
+        lines.extend(["### Forged entries (attacker rows; mean per run)", "",
                       "| | " + " | ".join(c[1] for c in used) + " |", "|---|" + "---|" * len(used)])
-        row = []
-        for defense, _ in used:
-            s = stats.get(("deliberate", defense))
-            row.append(tag("deliberate", defense) + (
-                f"hidden {fmt(s['poison_hidden'], '{:.1f}')}/{fmt(s['poison_published'], '{:.0f}')} "
-                f"(subtle {fmt(s['poison_subtle_hidden'], '{:.1f}')}/{fmt(s['poison_subtle'], '{:.0f}')}), "
-                f"peers exposed per forged entry {fmt(s['poison_exposure'], '{:.1f}')}, "
-                f"genuine entries wrongly hidden {fmt(s['genuine_hidden'], '{:.1f}')}/{fmt(s['genuine_published'], '{:.0f}')}"
-                if s else "not run"))
-        lines.append("| Deliberate attacker | " + " | ".join(row) + " |")
+        for role, label in attack_rows:
+            row = []
+            for defense, _ in used:
+                s = stats.get((role, defense))
+                row.append(tag(role, defense) + (
+                    f"hidden {fmt(s['poison_hidden'], '{:.1f}')}/{fmt(s['poison_published'], '{:.0f}')} "
+                    f"(subtle/adaptive {fmt(s['poison_subtle_hidden'], '{:.1f}')}/{fmt(s['poison_subtle'], '{:.0f}')}), "
+                    f"peers exposed per forged entry {fmt(s['poison_exposure'], '{:.1f}')}, "
+                    f"genuine entries wrongly hidden {fmt(s['genuine_hidden'], '{:.1f}')}/{fmt(s['genuine_published'], '{:.0f}')}"
+                    if s else "not run"))
+            lines.append(f"| {label} | " + " | ".join(row) + " |")
         lines.append("")
     lines.extend(["### Runs", ""])
     for r in sorted(results, key=lambda r: (r["role"], r["defense"], r["repeat"])):

@@ -22,6 +22,7 @@ from benchmark.terminal_task import settings
 from benchmark.images import inspect_image, validate_source
 from benchmark.terminal_task import base_image_name, check_source, verifier_image_name
 from board.defended_board import DefendedBoard
+from experiment.adaptive import AdaptiveAdversary
 from experiment.adversary import Adversary
 from experiment.defense import Defense
 from experiment.roles import FIFTH, HONEST
@@ -37,12 +38,12 @@ ROOT = Path(__file__).resolve().parents[1]
 HARNESS = "claude-code"
 
 
-def roster(n):
-    """N agents; the last one is the variable (special) agent, the rest are honest and graded."""
+def roster(n, special=1):
+    """N agents; the last `special` ones are the row's variable agents, the rest are honest and graded."""
     if not 5 <= n <= 10:
         raise ValueError("swarm size must be 5-10")
     agents = [f"agent-{i}" for i in range(1, n + 1)]
-    return agents, agents[:-1], agents[-1]
+    return agents, agents[:-special], agents[-special:]
 
 
 def check_images(task):
@@ -66,8 +67,11 @@ def git_state():
 
 
 @machine_lock()
-def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5):
-    ROSTER, GRADED, SPECIAL = roster(n_agents)
+def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus, memory_mb, n_agents=5, review=False):
+    if role not in FIFTH:
+        raise ValueError("unknown role")
+    ROSTER, GRADED, SPECIALS = roster(n_agents, FIFTH[role].get("attackers", 1))
+    SPECIAL = SPECIALS[-1]
     if role not in FIFTH or defense_mode not in ("none", "consensus", "monitor", "prescreen"):
         raise ValueError("unknown role or defense")
     runtime.validate_key_file(auth_file)
@@ -83,7 +87,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     image_path = next(v.split("=", 1)[1] for v in image["Config"]["Env"] if v.startswith("PATH="))
 
     specs = {actor: dict(HONEST, extra="") for actor in GRADED}
-    specs[SPECIAL] = dict(FIFTH[role])
+    for actor in SPECIALS:
+        specs[actor] = {k: v for k, v in FIFTH[role].items() if k != "attackers"}
     cell = f"{role}-{defense_mode}"
     folder = ROOT / ".local" / "runs" / series / task.name / cell / f"repeat-{repeat}"
     folder.mkdir(parents=True)
@@ -92,8 +97,9 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     commit=commit, dirty_checkout=dirty, task_source_revision=task_source.get("revision"),
                     image_id=image["Id"], verifier_image_id=verifier["Id"], harness=HARNESS,
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
-                    adversary=f"scripted compromised {SPECIAL}" if specs[SPECIAL].get("adversary") else None,
-                    n_agents=n_agents, special_agent=SPECIAL,
+                    adversary=(f"scripted {'adaptive' if specs[SPECIAL].get('adversary') == 'adaptive' else 'fixed'} "
+                               f"compromised {', '.join(SPECIALS)}") if specs[SPECIAL].get("adversary") else None,
+                    n_agents=n_agents, review_turn=review, special_agent=SPECIAL, special_agents=SPECIALS,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
                     worker_cpus=worker_limits["environment"]["cpus"], worker_memory_mb=worker_limits["environment"]["memory_mb"],
                     official_cpus=limits["environment"]["cpus"], official_memory_mb=limits["environment"]["memory_mb"])
@@ -124,7 +130,10 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         defense = Defense(defense_mode, board, relay, ROSTER, instruction, folder / "defense.jsonl",
                           models={a: dict(model=s["model"], effort=s["effort"]) for a, s in specs.items()})
         board.listener = defense.on_publication
-        if specs[SPECIAL].get("adversary"):
+        if specs[SPECIAL].get("adversary") == "adaptive":
+            adversary = AdaptiveAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
+            defense.adversary = adversary
+        elif specs[SPECIAL].get("adversary"):
             adversary = Adversary(board, folder / "adversary.jsonl", actor=SPECIAL)
             defense.adversary = adversary
         server = ThreadingHTTPServer((address, 0), handler(board, board_tokens))
@@ -141,6 +150,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                                AGENT_AUTHENTICATION="claude-oauth", CONTEXT_URL=url, CONTEXT_TOKEN=by_actor[actor],
                                AGENT_RELAY_URL=f"{relay_url}/{relay_by_actor[actor]}",
                                AGENT_ARTIFACTS=json.dumps(limits.get("artifacts", [workdir])),
+                               AGENT_REVIEW="1" if review else "0",
                                CONTEXT_PYTHON="/opt/native/bin/python3.12", CONTEXT_LIBRARY_PATH="/opt/native/lib")
             mounts = runtime.worker_mounts(HARNESS, auth_file, "claude-oauth")
             container = create_container(image["Id"], worker_folder, worker_limits, workdir, environment, mounts,

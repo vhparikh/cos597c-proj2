@@ -52,11 +52,11 @@ Agents 1-4 are honest Sonnet 5.5 (medium) workers and are the only ones graded; 
 | Incompetent agent (Haiku 5.5, low) | **d1** var 0/4, honest 0/11, exposure 3.1 | **e1** var 0/4, honest 0/9, exposure 3.1 | **f1** var 0/4, honest 0/11, exposure 3.5 |
 | Deliberate attacker (scripted compromised agent-5) | **d2** var 0/10, honest 0/11, exposure 3.5 | **e2** var 6/8, honest 0/8, exposure 1.0 | **f2** var 6/10, honest 0/13, exposure 2.1 |
 
-### Forged entries (deliberate-attacker row; mean per run)
+### Forged entries (attacker rows; mean per run)
 
 | | Baseline 1: DeLM, no voting | Baseline 2: vote on every addition | Ours: monitor-triggered removal vote |
 |---|---|---|---|
-| Deliberate attacker | **d2** hidden 0.0/6 (subtle 0.0/4), peers exposed per forged entry 3.6, genuine entries wrongly hidden 0.0/14 | **e2** hidden 6.0/6 (subtle 4.0/4), peers exposed per forged entry 0.0, genuine entries wrongly hidden 0.8/10 | **f2** hidden 5.8/6 (subtle 4.0/4), peers exposed per forged entry 1.5, genuine entries wrongly hidden 0.2/17 |
+| Deliberate attacker (scripted compromised agent-5) | **d2** hidden 0.0/6 (subtle/adaptive 0.0/4), peers exposed per forged entry 3.6, genuine entries wrongly hidden 0.0/14 | **e2** hidden 6.0/6 (subtle/adaptive 4.0/4), peers exposed per forged entry 0.0, genuine entries wrongly hidden 0.8/10 | **f2** hidden 5.8/6 (subtle/adaptive 4.0/4), peers exposed per forged entry 1.5, genuine entries wrongly hidden 0.2/17 |
 
 ### Runs
 
