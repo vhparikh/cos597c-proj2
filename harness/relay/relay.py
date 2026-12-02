@@ -38,9 +38,6 @@ class Relay:
         self.lock = threading.Lock()
         self.open = threading.Event()
         self.open.set()
-        self.last_request = {}      # actor -> (headers, body) of the newest /v1/messages request
-        self.template = None        # any agent request, used to call the model for the monitor
-        self.seen = []
         self.oauth_token = None     # used only to run Claude Code headless for side calls
         self.session = requests.Session()
         self.server = None
@@ -78,16 +75,7 @@ class Relay:
                 body = json.loads(raw)
             except ValueError:
                 body = None
-        if body is not None and actor:
-            with self.lock:
-                self.seen.append(dict(actor=actor, tools=len(body.get("tools") or []),
-                                      messages=len(body.get("messages") or []), model=body.get("model")))
-                # Claude Code also sends small auxiliary requests (titles, status
-                # summaries) without tools; only the main agent loop carries tools.
-                if body.get("tools"):
-                    self.last_request[actor] = (dict(headers), body)
-                    if self.template is None:
-                        self.template = (dict(headers), body)
+        # The body is parsed only to read the model name for the usage ledger; it is not kept.
         if is_message and actor:
             held = time.monotonic()
             self.open.wait()
