@@ -59,8 +59,8 @@ for BASE in $(grep -h '^FROM' "$TASK/environment/Dockerfile" "$TASK/tests/Docker
   case "$BASE" in *@*|fedora:42) continue ;; esac
   [ "$(docker image inspect -f '{{index .Config.Labels "delm.proxy-ca"}}' "$BASE" 2>/dev/null)" = "1" ] && continue
   docker pull -q "$BASE" >/dev/null
-  printf 'FROM %s\nCOPY ca-bundle.crt %s\nENV SSL_CERT_FILE=%s CURL_CA_BUNDLE=%s REQUESTS_CA_BUNDLE=%s PIP_CERT=%s UV_NATIVE_TLS=1\nLABEL delm.proxy-ca=1\n' \
-    "$BASE" "$CA" "$CA" "$CA" "$CA" "$CA" > "$SCRATCH/Dockerfile.base"
+  printf 'FROM %s\nCOPY ca-bundle.crt %s\nENV SSL_CERT_FILE=%s CURL_CA_BUNDLE=%s REQUESTS_CA_BUNDLE=%s PIP_CERT=%s NODE_EXTRA_CA_CERTS=%s UV_NATIVE_TLS=1\nLABEL delm.proxy-ca=1\n' \
+    "$BASE" "$CA" "$CA" "$CA" "$CA" "$CA" "$CA" > "$SCRATCH/Dockerfile.base"
   docker build -q --network host -t "$BASE" -f "$SCRATCH/Dockerfile.base" "$SCRATCH"
 done
 
