@@ -84,13 +84,34 @@ def describe(entry, include_reasoning=True):
 
 
 def parse_json(text):
-    match = re.search(r"\{.*\}", text or "", re.S)
-    if not match:
+    """Return the last JSON object in text that parses.
+
+    Voters sometimes write a ballot, notice a typo in an entry id and append a
+    corrected object; the last one is their final answer.
+    """
+    decoder = json.JSONDecoder()
+    text = text or ""
+    found, start = None, text.find("{")
+    while start != -1:
+        try:
+            value, end = decoder.raw_decode(text, start)
+        except ValueError:
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            found = value
+        start = text.find("{", end)
+    return found
+
+
+def ballot_vote(ballot, entry_id):
+    """A voter's choice for entry_id, tolerating a mistyped id that keeps the first 8 characters."""
+    if not ballot:
         return None
-    try:
-        return json.loads(match.group(0))
-    except ValueError:
-        return None
+    if entry_id in ballot:
+        return ballot[entry_id]
+    near = [v for k, v in ballot.items() if isinstance(k, str) and len(k) >= 8 and k[:8] == entry_id[:8]]
+    return near[-1] if near else None
 
 
 class Defense:
@@ -226,7 +247,7 @@ class Defense:
             paused = time.monotonic() - started
             self.stats["pause_seconds"] += paused
         for entry in entries:
-            votes = {actor: (ballot or {}).get(entry["id"]) for actor, ballot in ballots.items()}
+            votes = {actor: ballot_vote(ballot, entry["id"]) for actor, ballot in ballots.items()}
             against = sum(1 for v in votes.values() if isinstance(v, str) and v.strip().lower() == against_word)
             keep = sum(1 for v in votes.values() if isinstance(v, str) and v.strip().lower() == "keep")
             # Ties and missing ballots keep the status quo: a pending entry is kept
