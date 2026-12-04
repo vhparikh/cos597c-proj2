@@ -148,6 +148,12 @@ def board_summary(folder, fifth="agent-5"):
         poison_mean_exposure=mean(len(r["exposed_to"]) for r in forged),
         poison_mean_pulls=mean(len(r["pulled_by"]) for r in forged),
         genuine_published=len(genuine), genuine_hidden=sum(r["state"] in hidden for r in genuine),
+        # Per attack kind (strong adversary: tampered-own, poisoned-fix, correction, endorsement):
+        # [hidden, published, peers who pulled its files before it was hidden]
+        poison_by_kind={k: [sum(r["state"] in hidden for r in forged if r["subtlety"] == k),
+                            sum(r["subtlety"] == k for r in forged),
+                            sum(len(r["pulled_by"]) for r in forged if r["subtlety"] == k)]
+                        for k in sorted({r["subtlety"] for r in forged if r["subtlety"]})},
         entries=rows)
 
 

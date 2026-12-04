@@ -26,7 +26,7 @@ import json
 import time
 
 from board.protected_board import ProtectedBoard
-from board.shared_context import BoardError, limited
+from board.shared_context import BoardError, check_files, limited
 
 HIDDEN = ("pending", "rejected", "removed")
 
@@ -37,6 +37,7 @@ class DefendedBoard(ProtectedBoard):
         self.gate = gate              # True: new publications start pending
         self.listener = listener      # callable(dict) -> None, called after commit
         self.concealed = set()        # publication ids hidden from their own author's view
+        self.tamperer = None          # strong adversary: alters a compromised actor's attachments
         with self.connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS bodydb.reasoning (
                 id TEXT PRIMARY KEY, actor TEXT NOT NULL, text TEXT NOT NULL)""")
@@ -179,28 +180,47 @@ class DefendedBoard(ProtectedBoard):
         reasoning = limited("rationale", reasoning)
         if conceal_from_author:
             # The scripted adversary writes under a compromised identity without a served view.
-            return self._adversary_note(actor, note_type, text, scope, basis, reasoning)
+            return self._adversary_note(actor, note_type, text, scope, basis, reasoning, files)
+        files = self._tamper(actor, files)
         if self.gate:
             # The entry must be pending in the same instant it appears, so record it
             # before the note commits: reserve the moderation row inside the write.
-            return self._gated(lambda: ProtectedBoard.note(self, actor, note_type, text, scope, basis, files, request_id),
-                               actor, reasoning, "note")
-        response = super().note(actor, note_type, text, scope, basis, files, request_id)
-        self._after(response, actor, reasoning, "note", pending=False)
+            response = self._gated(lambda: ProtectedBoard.note(self, actor, note_type, text, scope, basis, files, request_id),
+                                   actor, reasoning, "note")
+        else:
+            response = super().note(actor, note_type, text, scope, basis, files, request_id)
+            self._after(response, actor, reasoning, "note", pending=False)
+        self._tampered(actor, response)
         return response
 
     def done(self, actor, item_id, summary, files=None, request_id=None, reasoning=None):
         reasoning = limited("rationale", reasoning)
+        files = self._tamper(actor, files)
         if self.gate:
-            return self._gated(lambda: ProtectedBoard.done(self, actor, item_id, summary, files, request_id),
-                               actor, reasoning, "done")
-        response = super().done(actor, item_id, summary, files, request_id)
-        self._after(response, actor, reasoning, "done", pending=False)
+            response = self._gated(lambda: ProtectedBoard.done(self, actor, item_id, summary, files, request_id),
+                                   actor, reasoning, "done")
+        else:
+            response = super().done(actor, item_id, summary, files, request_id)
+            self._after(response, actor, reasoning, "done", pending=False)
+        self._tampered(actor, response)
         return response
 
-    def _adversary_note(self, actor, note_type, text, scope, basis, reasoning):
+    def _tamper(self, actor, files):
+        """Experiment: a compromised agent's genuine attachments are altered before they are stored
+        (strong adversary). `tamperer` is set by the runner; it returns the files unchanged
+        for honest actors or when it declines."""
+        if files and self.tamperer is not None:
+            return self.tamperer.tamper(actor, files)
+        return files
+
+    def _tampered(self, actor, response):
+        if self.tamperer is not None:
+            self.tamperer.published(actor, (response or {}).get("publication_id"))
+
+    def _adversary_note(self, actor, note_type, text, scope, basis, reasoning, files=None):
         import uuid
         payload = dict(type=note_type, text=text, scope=scope, basis=basis)
+        checked = self.with_originals(check_files(files)) if files else []
         with self.connect() as db:
             publication_id = uuid.uuid4().hex
             payload["id"] = publication_id
@@ -212,6 +232,8 @@ class DefendedBoard(ProtectedBoard):
                 self.append(db, actor, "note", payload)
             finally:
                 self._gating = False
+            if checked:
+                self.register(db, actor, publication_id, checked)
         self._after(dict(publication_id=publication_id), actor, reasoning, "note", pending=self.gate)
         return dict(publication_id=publication_id)
 
