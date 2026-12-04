@@ -34,21 +34,31 @@ To try an edit in PowerPoint or Google Slides first, say what you changed, so it
 | `method-design` | design | the grid of defenses × attacker rows (rows and tasks TBD) |
 | `method-why` | bullets | 4 design choices, each with sub-bullets |
 
-## Slides (Results, about 5 minutes): layouts built, numbers TBD
+## Slides (Results): filled with vf2 and retro data
 
-Every number and quote is `TBD` until the runs are in. Replace it in `slides.yaml` with a number (no quotes) or a short quote. A bar with no number shows as an empty dashed track. We do not report accuracy.
+Runs: Sonnet 5.5, high effort, 5 agents, fork ballots, strong attacker at `fe64c12`, 1 run per cell. Only retro B2 with the attacker is still `TBD`. We do not report accuracy. Slides whose speaker notes start with "OPTION" are extra examples to cut.
 
-| id | Layout | What to fill in |
+| id | Layout | Content |
 |---|---|---|
 | `results` | divider | – |
-| `results-attack` | removal | per task: poisoned writes posted; per defense: removed, peers exposed |
-| `results-cost` | cost | per condition and defense (mean per run): votes, time paused, total API cost, monitor + ballots cost |
-| `results-false-alarm` | falsealarm | funnel of honest writes (Monitor, Prescreen) and one false-alarm example |
-| `results-monitor-miss` | case | one poisoned write the monitor passed |
-| `results-b2-miss` | case | one poisoned write that B2's vote kept |
-| `results-takeaways` | bullets | 3 takeaways and the limits |
+| `results-anatomy` | anatomy | 5 poisoned writes (before → after) and the monitor's 3 tells |
+| `results-attack` | removal | per task and defense: removed / posted, peers exposed |
+| `results-by-kind` | matrix | removed / posted per attack kind, defense and task |
+| `results-catch` | pair | two catches: a changed number (vf2), a broken patch (retro) |
+| `results-wrong-reason` | story | vf2 tampered-own solver: flagged for another reason, kept 5-0, applied by 4 |
+| `results-monitor-pass` | pair | two tampered-own entries the monitor passed |
+| `results-vote-overrules` | story | retro: the monitor named the defect, the vote kept it 5-0 |
+| `results-close-vote` | pair | the same lie kept 3-2 in one run, rejected 2-3 in another |
+| `results-cost-vf2`, `results-cost-retro` | cost | votes, pause, total cost, voting cost per defense |
+| `results-false-alarm` | falsealarm | honest-write funnel (B2, Monitor, Prescreen) and one example |
+| `results-alarms-table` | alarms | every Prescreen false alarm with our verdict |
+| `results-whistleblower` | pair | honest writes flagged under attack, kept |
+| `results-b2-margins` | margins | B2 vote margins with the attacker |
+| `results-b2-honest-rejects` | pair | the 2 honest entries B2 removed, and why we agree |
+| `results-self-defense` | pair | with no defense, honest agents warn each other |
+| `results-takeaways`, `results-limits` | bullets | takeaways; limits and next steps |
 
-An example (`case`) has an entry (author, text, rationale), the monitor (verdict, reason), the vote (tally and ballots, each with agent, choice and reason), then `after`, `why` and `source` (the run it came from).
+Layouts `anatomy`, `pair`, `story`, `alarms`, `margins` and `matrix` are in `build/deck.js`; each has a comment that lists its fields.
 
 ## Setup (once per machine)
 
