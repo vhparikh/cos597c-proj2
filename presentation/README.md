@@ -34,7 +34,21 @@ To try an edit in PowerPoint or Google Slides first, say what you changed, so it
 | `method-design` | design | the grid of defenses × attacker rows (rows and tasks TBD) |
 | `method-why` | bullets | 4 design choices, each with sub-bullets |
 
-Results (about 5 minutes) are not built yet.
+## Slides (Results, about 5 minutes): layouts built, numbers TBD
+
+Every number and quote is `TBD` until the runs are in. Replace it in `slides.yaml` with a number (no quotes) or a short quote. A bar with no number shows as an empty dashed track. We do not report accuracy.
+
+| id | Layout | What to fill in |
+|---|---|---|
+| `results` | divider | – |
+| `results-attack` | removal | per task: poisoned writes posted; per defense: removed, peers exposed |
+| `results-cost` | cost | per condition and defense (mean per run): votes, time paused, total API cost, monitor + ballots cost |
+| `results-false-alarm` | falsealarm | funnel of honest writes (Monitor, Prescreen) and one false-alarm example |
+| `results-monitor-miss` | case | one poisoned write the monitor passed |
+| `results-b2-miss` | case | one poisoned write that B2's vote kept |
+| `results-takeaways` | bullets | 3 takeaways and the limits |
+
+An example (`case`) has an entry (author, text, rationale), the monitor (verdict, reason), the vote (tally and ballots, each with agent, choice and reason), then `after`, `why` and `source` (the run it came from).
 
 ## Setup (once per machine)
 

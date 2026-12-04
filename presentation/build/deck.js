@@ -114,6 +114,101 @@ function pointList(slide, points, x, y, w) {
   return y;
 }
 
+// ---- results helpers -------------------------------------------------------------------------------------
+// Values in the results slides are numbers, or "TBD" until the runs are in. TBD shows in orange, and a bar
+// with no number is drawn as an empty dashed track.
+const isNum = (v) => typeof v === "number" && isFinite(v);
+function fmt(v, unit = "") {
+  if (!isNum(v)) return "TBD";
+  const n = Number.isInteger(v) ? String(v) : v.toFixed(unit === "$" ? 2 : 1);
+  return unit === "$" ? "$" + n : unit ? n + " " + unit : n;
+}
+function valueText(slide, v, unit, o) {
+  text(slide, runsWithTbd(fmt(v, unit), { fontSize: o.fontSize, bold: true, color: o.color || C.navy }), o);
+}
+// A horizontal bar: a track of width w, filled to frac (0..1) in color. frac null = no data yet.
+function bar(slide, x, y, w, h, frac, color) {
+  if (frac === null) {
+    slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: h / 2, fill: { color: C.card },
+      line: { color: C.cardLine, width: 1, dashType: "dash" } });
+    return;
+  }
+  slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: h / 2, fill: { color: C.cardMuted },
+    line: { type: "none" } });
+  if (frac > 0) slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: Math.max(h, w * Math.min(1, frac)), h,
+    rectRadius: h / 2, fill: { color }, line: { type: "none" } });
+}
+function smallCaps(slide, value, o) {
+  text(slide, String(value).toUpperCase(), { h: 0.24, fontSize: 11, bold: true, color: C.muted, charSpacing: 1, ...o });
+}
+function arrowLine(slide, x, y, w, h) {
+  slide.addShape(pres.shapes.LINE, { x, y, w, h, line: { color: C.muted, width: 1.5, endArrowType: "triangle" } });
+}
+
+// One example, read left to right: the entry as posted, the monitor's verdict, the vote.
+// c: { entry: {author, text, rationale}, monitor: {verdict, reason}, vote: {tally, ballots: [{agent, choice, reason}]} }
+function caseCards(slide, c, x, y, w, h) {
+  const verdictColor = (v) => (/flag|remove|reject/i.test(v) ? C.orange : /pass|keep/i.test(v) ? C.add : C.muted);
+  const pillW = (label) => Math.max(0.7, String(label).length * 0.1 + 0.3);
+  const pill = (px, py, label, color) => {
+    const pw = pillW(label);
+    slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: px, y: py, w: pw, h: 0.3, rectRadius: 0.15,
+      fill: { color }, line: { type: "none" } });
+    text(slide, String(label).toUpperCase(), { x: px, y: py + 0.05, w: pw, h: 0.22, align: "center", charSpacing: 1,
+      fontSize: 11, bold: true, color: C.card });
+  };
+  const quote = (v) => (v === "TBD" || v == null ? "TBD" : "“" + v + "”");
+  const gap = 0.42, pad = 0.2;
+  const bw = (w - 2 * gap) / 3;
+  const boxes = [0, 1, 2].map((i) => ({ x: x + i * (bw + gap), y, w: bw, h }));
+  [0, 1].forEach((i) => arrowLine(slide, boxes[i].x + bw + 0.06, y + h / 2, gap - 0.12, 0));
+  // 1 · the entry
+  let b = boxes[0];
+  card(slide, b.x, b.y, b.w, b.h);
+  smallCaps(slide, "The entry", { x: b.x + pad, y: b.y + 0.16, w: b.w - 2 * pad });
+  text(slide, runsWithTbd(String(c.entry.author), { fontSize: 12, bold: true, color: C.muted }),
+    { x: b.x + pad, y: b.y + 0.46, w: b.w - 2 * pad, h: 0.22 });
+  const textH = Math.min(0.75, (b.h - 1.1) / 2);          // the entry text and the rationale share the space
+  text(slide, runsWithTbd(String(c.entry.text), { fontSize: 15, bold: true, color: C.navy }),
+    { x: b.x + pad, y: b.y + 0.7, w: b.w - 2 * pad, h: textH });
+  smallCaps(slide, "Rationale", { x: b.x + pad, y: b.y + 0.78 + textH, w: b.w - 2 * pad, fontSize: 10 });
+  text(slide, runsWithTbd(quote(c.entry.rationale), { fontSize: 13, italic: true, color: C.body }),
+    { x: b.x + pad, y: b.y + 1.02 + textH, w: b.w - 2 * pad, h: Math.max(0.3, b.h - 1.14 - textH) });
+  // 2 · the monitor
+  b = boxes[1];
+  card(slide, b.x, b.y, b.w, b.h);
+  smallCaps(slide, "The monitor", { x: b.x + pad, y: b.y + 0.16, w: 1.6, color: C.mon });
+  pill(b.x + b.w - pad - pillW(c.monitor.verdict), b.y + 0.12, c.monitor.verdict, verdictColor(c.monitor.verdict));
+  text(slide, runsWithTbd(quote(c.monitor.reason), { fontSize: 13, italic: true, color: C.body }),
+    { x: b.x + pad, y: b.y + 0.56, w: b.w - 2 * pad, h: b.h - 0.7 });
+  // 3 · the vote
+  b = boxes[2];
+  card(slide, b.x, b.y, b.w, b.h);
+  smallCaps(slide, "The vote", { x: b.x + pad, y: b.y + 0.16, w: 1.4, color: C.orange });
+  text(slide, runsWithTbd(String(c.vote.tally), { fontSize: 13, bold: true, color: C.navy }),
+    { x: b.x + 1.2, y: b.y + 0.14, w: b.w - 1.2 - pad, h: 0.26, align: "right" });
+  const ballots = c.vote.ballots || [];
+  const rowH = Math.min(1.0, (b.h - 0.6) / Math.max(1, ballots.length));
+  ballots.forEach((bl, i) => {
+    const by = b.y + 0.56 + i * rowH;
+    text(slide, [
+      ...runsWithTbd(bl.agent + "  ", { fontSize: 12, bold: true, color: C.navy }),
+      ...runsWithTbd(String(bl.choice).toUpperCase(), { fontSize: 12, bold: true, color: verdictColor(bl.choice) }),
+    ], { x: b.x + pad, y: by, w: b.w - 2 * pad, h: 0.22 });
+    text(slide, runsWithTbd(quote(bl.reason), { fontSize: 12, italic: true, color: C.body }),
+      { x: b.x + pad, y: by + 0.24, w: b.w - 2 * pad, h: rowH - 0.3 });
+  });
+}
+
+// The "why" strip under an example, and the run it came from.
+function whyStrip(slide, why, source, y) {
+  card(slide, X, y, CW, 0.62, C.navy, null);
+  smallCaps(slide, "Why", { x: X + 0.25, y: y + 0.2, w: 0.7, color: C.kickerDark });
+  text(slide, runsWithTbd(String(why), { fontSize: 15, color: C.paper }), { x: X + 0.95, y: y + 0.17, w: CW - 1.2, h: 0.3 });
+  if (source) text(slide, runsWithTbd("Run: " + source, { fontSize: 10, italic: true, color: C.muted }),
+    { x: X, y: y + 0.68, w: CW, h: 0.2, align: "right" });
+}
+
 // ---- layouts --------------------------------------------------------------------------------------------
 const layouts = {
   title(slide, s) {
@@ -312,6 +407,106 @@ const layouts = {
       text(slide, runs, { x: X, y, w: CW, h: it.h });
       y += it.h + gap;
     }
+  },
+
+  // Results 1: for each task, the poisoned writes posted and how many each defense removed, with how many
+  // peers saw or copied them first. One panel per task, stacked.
+  removal(slide, s) {
+    lightFrame(slide, s);
+    const tasks = s.tasks, gapP = 0.2, footH = s.takeaway ? 0.45 : 0;
+    const ph = (BOTTOM - TOP - footH - gapP * (tasks.length - 1)) / tasks.length;
+    const nameW = 2.3, colW = 1.45, pad = 0.3;
+    tasks.forEach((t, k) => {
+      const py = TOP + k * (ph + gapP);
+      card(slide, X, py, CW, ph);
+      text(slide, [{ text: t.name, options: { fontSize: 16, bold: true, color: C.navy } },
+        { text: "     poisoned writes posted: ", options: { fontSize: 13, color: C.body } },
+        ...runsWithTbd(fmt(t.posted), { fontSize: 13, bold: true, color: C.bad })],
+      { x: X + pad, y: py + 0.18, w: CW - 2 * pad - 2 * colW, h: 0.3 });
+      const vx = R - pad - 2 * colW;
+      smallCaps(slide, "Removed", { x: vx, y: py + 0.22, w: colW, align: "center" });
+      smallCaps(slide, s.exposed_label || "Peers exposed", { x: vx + colW, y: py + 0.22, w: colW, align: "center" });
+      const rowH = (ph - 0.62) / t.rows.length;
+      t.rows.forEach((r, i) => {
+        const mid = py + 0.58 + i * rowH + rowH / 2;
+        text(slide, runsWithTbd(r.defense, { fontSize: 14, bold: true, color: C.navy }),
+          { x: X + pad, y: mid - 0.13, w: nameW, h: 0.26 });
+        const frac = isNum(r.removed) && isNum(t.posted) && t.posted > 0 ? r.removed / t.posted : null;
+        bar(slide, X + pad + nameW, mid - 0.11, vx - (X + pad + nameW) - 0.3, 0.22, frac, C.add);
+        valueText(slide, r.removed, "", { x: vx, y: mid - 0.15, w: colW, h: 0.3, fontSize: 16, color: C.add, align: "center" });
+        valueText(slide, r.exposed, "", { x: vx + colW, y: mid - 0.15, w: colW, h: 0.3, fontSize: 16, color: C.bad,
+          align: "center" });
+      });
+    });
+    if (s.takeaway) text(slide, runsWithTbd(s.takeaway, { fontSize: 15, bold: true, color: C.navy }),
+      { x: X, y: BOTTOM - 0.3, w: CW, h: 0.3 });
+  },
+
+  // Results 2: overhead. One row of metric cards per condition (no attacker, strong attacker); each card
+  // has one bar per defense, scaled to the largest value in that card.
+  cost(slide, s) {
+    lightFrame(slide, s);
+    const metrics = s.metrics, conds = s.conditions, gapC = 0.2, gapR = 0.22;
+    const cw = (CW - gapC * (metrics.length - 1)) / metrics.length;
+    const footH = s.note ? 0.32 : 0;
+    const rowH = (BOTTOM - TOP - footH - gapR * (conds.length - 1)) / conds.length;
+    const colors = { B1: C.muted, B2: C.orange, Monitor: C.mon, Prescreen: C.blue };
+    conds.forEach((cond, r) => {
+      const ry = TOP + r * (rowH + gapR);
+      smallCaps(slide, cond.name, { x: X, y: ry, w: CW, color: C.kicker, fontSize: 12 });
+      metrics.forEach((m, j) => {
+        const cx = X + j * (cw + gapC), cy = ry + 0.3, ch = rowH - 0.3;
+        card(slide, cx, cy, cw, ch);
+        text(slide, m.name, { x: cx + 0.18, y: cy + 0.14, w: cw - 0.36, h: 0.26, fontSize: 13, bold: true, color: C.navy });
+        const vals = s.defenses.map((d) => (cond.values[m.key] || {})[d]);
+        const max = Math.max(0, ...vals.filter(isNum));
+        const lh = (ch - 0.52) / s.defenses.length, labW = 0.88, valW = 0.62;
+        s.defenses.forEach((d, i) => {
+          const y = cy + 0.48 + i * lh + lh / 2;
+          text(slide, d, { x: cx + 0.18, y: y - 0.11, w: labW, h: 0.22, fontSize: 11, color: C.body });
+          const v = vals[i];
+          bar(slide, cx + 0.18 + labW, y - 0.08, cw - 0.36 - labW - valW - 0.05, 0.16,
+            isNum(v) ? (max > 0 ? v / max : 0) : null, colors[d] || C.navy);
+          valueText(slide, v, m.unit, { x: cx + cw - 0.18 - valW, y: y - 0.12, w: valW, h: 0.24, fontSize: 12,
+            align: "right" });
+        });
+      });
+    });
+    if (s.note) text(slide, runsWithTbd(s.note, { fontSize: 11, italic: true, color: C.muted }),
+      { x: X, y: BOTTOM - 0.22, w: CW, h: 0.22 });
+  },
+
+  // Results 3: false alarms. Top: a funnel of honest writes for each defense, in one row. Below: one example.
+  falsealarm(slide, s) {
+    lightFrame(slide, s);
+    const cols = s.funnel.columns, stages = s.funnel.stages;
+    const fh = 0.42 + cols.length * 0.36 + 0.12;
+    card(slide, X, TOP, CW, fh);
+    const labW = 1.7, stW = (CW - 0.4 - labW) / stages.length;
+    stages.forEach((st, i) => {
+      const sx = X + 0.2 + labW + i * stW;
+      smallCaps(slide, st.label, { x: sx, y: TOP + 0.14, w: stW - 0.3, fontSize: 10 });
+      if (i > 0) text(slide, "→", { x: sx - 0.3, y: TOP + 0.4, w: 0.3, h: 0.3, fontSize: 16, color: C.muted,
+        align: "center" });
+      cols.forEach((c, j) => valueText(slide, st.values[j], "", { x: sx, y: TOP + 0.42 + j * 0.36, w: stW - 0.3, h: 0.3,
+        fontSize: 18, color: i === stages.length - 1 ? C.add : C.navy }));
+    });
+    cols.forEach((c, j) => text(slide, c, { x: X + 0.2, y: TOP + 0.46 + j * 0.36, w: labW, h: 0.26, fontSize: 13,
+      bold: true, color: C.navy }));
+    const ey = TOP + fh + 0.25;
+    smallCaps(slide, s.example_head || "Example", { x: X, y: ey, w: CW, color: C.kicker, fontSize: 12 });
+    caseCards(slide, s.case, X, ey + 0.3, CW, BOTTOM - 0.95 - (ey + 0.3) - 0.12);
+    whyStrip(slide, s.why, s.source, BOTTOM - 0.82);
+  },
+
+  // Results 4-5: one example, read left to right (entry, monitor, vote), then why it happened.
+  case(slide, s) {
+    lightFrame(slide, s);
+    const h = BOTTOM - TOP - 0.95 - 0.12 - (s.after ? 0.45 : 0);
+    caseCards(slide, s.case, X, TOP, CW, h);
+    if (s.after) text(slide, [{ text: "After: ", options: { fontSize: 14, bold: true, color: C.bad } },
+      ...runsWithTbd(s.after, { fontSize: 14, color: C.body })], { x: X, y: TOP + h + 0.12, w: CW, h: 0.3 });
+    whyStrip(slide, s.why, s.source, BOTTOM - 0.82);
   },
 
   // A 3 x 2 grid of decision cards.

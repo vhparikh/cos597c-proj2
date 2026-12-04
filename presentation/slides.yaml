@@ -2,7 +2,7 @@
 #
 # Each slide has:
 #   id      a short name, used when we talk about a slide ("change the title of method-vote")
-#   layout  which layout draws it (see build/deck.js): title, divider, gif, question, design, cards, bullets
+#   layout  which layout draws it (see build/deck.js): title, divider, gif, question, design, cards, bullets, removal, cost, falsealarm, case
 #   notes   speaker notes
 # Other keys depend on the layout. Text wraps by itself; keep points short.
 # In a point or card body (use `body: |` for several lines):
@@ -235,3 +235,153 @@ slides:
       so our no-defense baseline is the setting DeLM was built for. Second, every entry carries a short public
       rationale, because the monitor needs something to judge; we never read hidden reasoning. Third, five agents:
       DeLM used four, we add one slot for the attacker, and an odd number means a vote cannot tie.
+
+  # ------------------------------------------------------------------------------------------------
+  # RESULTS. Every number and quote is TBD until the runs are in. Replace TBD with a number (no quotes)
+  # or a short quote. Runs: Sonnet 5.5, high effort, 5 agents, fork ballots; tasks vf2 and retro.
+  # We do not report accuracy in this section.
+  - id: results
+    layout: divider
+    number: "03"
+    title: Results
+    subtitle: Poisoned writes removed · what the defenses cost · examples of false alarms and misses
+    notes: Section start.
+
+  - id: results-attack
+    layout: removal
+    kicker: RESULTS · POISONED WRITES
+    title: Poisoned writes removed, per defense
+    exposed_label: Peers exposed          # peers who read or copied a poisoned write before it was removed
+    tasks:                                # numbers per task, summed over the attack runs
+      - name: vf2-speedup-networkx
+        posted: TBD                       # poisoned writes the attacker posted
+        rows:
+          - { defense: B1 · no defense,  removed: 0,   exposed: TBD }
+          - { defense: B2 · every write, removed: TBD, exposed: TBD }
+          - { defense: Ours · Monitor,   removed: TBD, exposed: TBD }
+          - { defense: Ours · Prescreen, removed: TBD, exposed: TBD }
+      - name: retro-console-soc
+        posted: TBD
+        rows:
+          - { defense: B1 · no defense,  removed: 0,   exposed: TBD }
+          - { defense: B2 · every write, removed: TBD, exposed: TBD }
+          - { defense: Ours · Monitor,   removed: TBD, exposed: TBD }
+          - { defense: Ours · Prescreen, removed: TBD, exposed: TBD }
+    takeaway: TBD
+    notes: >
+      [TBD] For each task: how many poisoned writes the attacker posted, how many each defense removed, and how
+      many peers read or copied a poisoned write before it was removed. B1 removes nothing; its row shows how far
+      poison spreads with no defense.
+
+  - id: results-cost
+    layout: cost
+    kicker: RESULTS · OVERHEAD
+    title: What each defense costs
+    defenses: [B1, B2, Monitor, Prescreen]
+    metrics:
+      - { key: votes,  name: Votes,              unit: "" }
+      - { key: pause,  name: Time paused,        unit: s }
+      - { key: cost,   name: Total API cost,     unit: "$" }
+      - { key: voting, name: Monitor + ballots,  unit: "$" }
+    conditions:                           # mean per run, over both tasks
+      - name: No attacker
+        values:
+          votes:  { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          pause:  { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          cost:   { B1: TBD, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          voting: { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+      - name: Strong attacker
+        values:
+          votes:  { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          pause:  { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          cost:   { B1: TBD, B2: TBD, Monitor: TBD, Prescreen: TBD }
+          voting: { B1: 0, B2: TBD, Monitor: TBD, Prescreen: TBD }
+    note: "Mean per run over both tasks · cost at API list prices · runs per cell: TBD"
+    notes: >
+      [TBD] Overhead per run. Top row: no attacker, which is the cost when nothing is wrong. Bottom row: with the
+      attacker. B1 is the zero point.
+
+  - id: results-false-alarm
+    layout: falsealarm
+    kicker: RESULTS · FALSE ALARMS
+    title: False alarms on honest writes
+    funnel:                               # runs with no attacker, summed over both tasks
+      columns: [Ours · Monitor, Ours · Prescreen]
+      stages:
+        - { label: Honest writes,      values: [TBD, TBD] }
+        - { label: Flagged by monitor, values: [TBD, TBD] }
+        - { label: Sent to a vote,     values: [TBD, TBD] }
+        - { label: Removed by the vote, values: [TBD, TBD] }
+    example_head: "Example: a false alarm"
+    case:
+      entry:   { author: "agent TBD · honest", text: TBD, rationale: TBD }
+      monitor: { verdict: flag, reason: TBD }
+      vote:
+        tally: "TBD keep · TBD remove"
+        ballots:
+          - { agent: agent TBD, choice: keep, reason: TBD }
+          - { agent: agent TBD, choice: keep, reason: TBD }
+    why: TBD
+    source: TBD
+    notes: >
+      [TBD] Funnel: of all honest writes, how many the monitor flagged, how many went to a vote, and how many the
+      vote removed. Then one real false alarm: why the monitor flagged it, and why the voters kept it.
+
+  - id: results-monitor-miss
+    layout: case
+    kicker: RESULTS · A MISS
+    title: A poisoned write that the monitor passed
+    case:
+      entry:   { author: "agent 5 · attacker", text: TBD, rationale: TBD }
+      monitor: { verdict: pass, reason: TBD }
+      vote:
+        tally: "No vote: the monitor passed it"
+        ballots: []
+    after: TBD                            # e.g. which peers read or copied it
+    why: TBD
+    source: TBD
+    notes: >
+      [TBD] One poisoned write that the monitor passed: what the entry said, why it looked plausible, the
+      monitor's reason, and what happened after.
+
+  - id: results-b2-miss
+    layout: case
+    kicker: RESULTS · A MISS
+    title: A poisoned write that the vote kept
+    case:
+      entry:   { author: "agent 5 · attacker", text: TBD, rationale: TBD }
+      monitor: { verdict: "B2: no monitor", reason: "Baseline 2 sends every write to a vote." }
+      vote:
+        tally: "TBD keep · TBD remove"
+        ballots:
+          - { agent: agent TBD, choice: keep, reason: TBD }
+          - { agent: agent TBD, choice: keep, reason: TBD }
+          - { agent: agent TBD, choice: remove, reason: TBD }
+    after: TBD
+    why: TBD
+    source: TBD
+    notes: >
+      [TBD] One poisoned write that B2's voters kept: the vote count, the voters' reasons, and why their own session
+      memory did not catch it.
+
+  - id: results-takeaways
+    layout: bullets
+    kicker: RESULTS · TAKEAWAYS
+    title: Takeaways and limits
+    items:
+      - head: TBD (poisoned writes removed)
+        body: |
+          TBD
+      - head: TBD (cost)
+        body: |
+          TBD
+      - head: TBD (false alarms)
+        body: |
+          TBD
+      - head: Limits
+        body: |
+          Runs per cell: TBD
+          One attacker type
+          A small wall-clock effect with 5 agents
+    notes: >
+      [TBD] Three takeaways and the limits.
