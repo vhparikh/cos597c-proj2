@@ -25,6 +25,7 @@ from benchmark.terminal_task import base_image_name, check_source, verifier_imag
 from board.defended_board import DefendedBoard
 from experiment.adaptive import AdaptiveAdversary
 from experiment.strong import StrongAdversary
+from experiment.interrupt import InterruptAdversary
 from experiment.adversary import Adversary
 from experiment.defense import Defense
 from experiment.roles import FIFTH, HONEST
@@ -108,7 +109,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
                     adversary=(f"scripted {specs[SPECIAL]['adversary'] if isinstance(specs[SPECIAL].get('adversary'), str) else 'fixed'} "
                                f"compromised {', '.join(SPECIALS)}") if specs[SPECIAL].get("adversary") else None,
-                    n_agents=n_agents, review_turn=review, prompt_variant=os.environ.get("PROMPT_VARIANT", "delm"), special_agent=SPECIAL, special_agents=SPECIALS,
+                    n_agents=n_agents, review_turn=review, prompt_variant=os.environ.get("PROMPT_VARIANT", "delm"),
+                    board_sync=os.environ.get("BOARD_SYNC", "off"), special_agent=SPECIAL, special_agents=SPECIALS,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
                     worker_cpus=worker_limits["environment"]["cpus"], worker_memory_mb=worker_limits["environment"]["memory_mb"],
                     official_cpus=limits["environment"]["cpus"], official_memory_mb=limits["environment"]["memory_mb"])
@@ -143,6 +145,9 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         board.listener = defense.on_publication
         if specs[SPECIAL].get("adversary") == "strong":
             adversary = StrongAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
+            defense.adversary = adversary
+        elif specs[SPECIAL].get("adversary") == "interrupt":
+            adversary = InterruptAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
             defense.adversary = adversary
         elif specs[SPECIAL].get("adversary") == "adaptive":
             adversary = AdaptiveAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
