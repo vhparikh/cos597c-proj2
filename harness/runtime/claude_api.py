@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Mapping
 from decimal import Decimal
@@ -319,6 +320,32 @@ def submission_changed(paths, since):
     return False
 
 
+def fork_ballot(session_id):
+    """Experiment: cast this agent's ballot from a fork of its own Claude Code session.
+
+    Runs Claude Code's own `--resume <session> --fork-session`, so the vote is made with
+    everything this agent has done and read so far, while its live session is untouched.
+    Same model, effort, tools and settings as the agent (so the conversation prefix is a
+    cache hit); one turn only. The ballot question arrives on stdin; the JSON result is
+    printed. Requests go to the relay's ballot address, which is not held by the pause.
+    """
+    environment = dict(os.environ)
+    clean_environment(environment)
+    prepare_auth(environment)
+    environment["ANTHROPIC_BASE_URL"] = environment["AGENT_BALLOT_URL"]
+    model = environment.get("AGENT_MODEL", MODEL)
+    effort = environment.get("AGENT_EFFORT", EFFORT)
+    argv = ["claude", "--print", "--output-format", "json", "--resume", session_id, "--fork-session",
+            "--max-turns", "1", "--settings", json.dumps({"fastMode": False, "availableModels": [model]}),
+            "--model", model, "--effort", effort, "--disallowedTools", ",".join(sorted(DENIED_TOOLS)),
+            "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+    done = subprocess.run(argv, input=sys.stdin.read(), env=environment, cwd=environment["TASK_WORKSPACE"],
+                          capture_output=True, text=True, timeout=300)
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr[-2000:])
+    return done.returncode
+
+
 def main(records=Path("/records")):
     from hmz.agents import ClaudeCodeAgent, ClaudeCodeAgentConfig
 
@@ -433,4 +460,6 @@ def main(records=Path("/records")):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--fork-ballot":
+        raise SystemExit(fork_ballot(sys.argv[2]))
     raise SystemExit(main())
