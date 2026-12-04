@@ -36,7 +36,7 @@ To try an edit in PowerPoint or Google Slides first, say what you changed, so it
 
 ## Slides (Results): filled with vf2 and retro data
 
-Runs: Sonnet 5.5, high effort, 5 agents, fork ballots, strong attacker at `fe64c12`, 1 run per cell. Only retro B2 with the attacker is still `TBD`. We do not report accuracy. Slides whose speaker notes start with "OPTION" are extra examples to cut.
+Runs: Sonnet 5.5, high effort, 5 agents, fork ballots, strong attacker at `fe64c12`, 1 run per cell. All 10 cells are filled. We do not report accuracy. Slides whose speaker notes start with "OPTION" are extra examples to cut.
 
 | id | Layout | Content |
 |---|---|---|
