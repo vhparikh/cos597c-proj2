@@ -61,6 +61,19 @@ def ledger_summary(path):
                 agent_paused_seconds=dict(paused))
 
 
+def queue_depth(folder):
+    """How much parallel work the board offered: items created, items claimed, distinct claimers."""
+    path = folder / "context-events.json"
+    if not path.exists():
+        return {}
+    events = json.loads(path.read_text())
+    items = sum(1 for e in events if e["kind"] == "item")
+    claims = [e for e in events if e["kind"] == "claim"]
+    return dict(items=items, claims=len(claims), claimers=len({e["actor"] for e in claims}),
+                done=sum(1 for e in events if e["kind"] == "done"),
+                notes=sum(1 for e in events if e["kind"] == "note"))
+
+
 def board_summary(folder, fifth="agent-5"):
     fifth = {fifth} if isinstance(fifth, str) else set(fifth)
     events_path = folder / "context-events.json"
@@ -170,6 +183,7 @@ def summarize(folder):
         defense_stats=run.get("defense_stats", {}), ledger=ledger,
         n_agents=run.get("n_agents", 5), task=run.get("task"),
         usage_7d=utilization(folder / "ledger.jsonl"),
+        queue=queue_depth(folder),
         board=board_summary(folder, run.get("special_agents") or run.get("special_agent", "agent-5")))
 
 
