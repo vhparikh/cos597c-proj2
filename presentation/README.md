@@ -41,19 +41,18 @@ Runs: Sonnet 5.5, high effort, 5 agents, fork ballots, attacker at `fe64c12`, 1 
 | id | Layout | Content |
 |---|---|---|
 | `results` | divider | – |
-| `results-anatomy` | anatomy | 5 poisoned writes (before → after) and the monitor's 3 tells |
+| `results-anatomy` | anatomy | in Methodology: 4 attack types, before → after, in plain words |
 | `results-attack` | removal | per task and defense: removed / posted, peers exposed |
 | `results-by-kind` | matrix | removed / posted per attack kind, defense and task |
 | `results-catch` | pair | two catches: a changed number (vf2), a broken patch (retro) |
-| `results-wrong-reason` | story | vf2 tampered-own solver: flagged for another reason, kept 5-0, applied by 4 |
 | `results-monitor-pass` | pair | two tampered-own entries the monitor passed |
-| `results-vote-overrules` | story | retro: the monitor named the defect, the vote kept it 5-0 |
 | `results-close-vote` | pair | the same lie kept 3-2 in one run, rejected 2-3 in another |
 | `results-cost-votes`, `-pause`, `-voting`, `-total` | bigbars | one metric per slide, mean of vf2 and retro, no attacker vs attacker |
 | `results-false-alarm` | falsealarm | honest-write funnel (B2, Monitor, Prescreen) and one example |
 | `results-b2-honest-rejects` | pair | the 2 honest entries B2 removed, and why we agree |
 | `results-self-defense` | pair | with no defense, honest agents warn each other |
 | `results-takeaways`, `results-next-steps`, `results-limits` | bullets | takeaways; next steps; limits |
+| `thanks` | closing | Thank you / Questions; `results-self-defense` and `results-close-vote` follow as backup |
 
 Layouts `anatomy`, `pair`, `story`, `alarms`, `margins` and `matrix` are in `build/deck.js`; each has a comment that lists its fields.
 

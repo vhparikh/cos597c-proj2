@@ -222,6 +222,14 @@ const layouts = {
     text(slide, s.authors, { x: X, y: 6.3, w: 11.9, h: 0.34, fontSize: 16, color: C.paper });
   },
 
+  // The last slide: a big title on navy, an accent line under it, and one short line below.
+  closing(slide, s) {
+    slide.background = { color: C.navy };
+    text(slide, s.title, { x: X, y: 3.3, w: CW, h: 1.1, fontSize: 60, bold: true, color: C.paper, fontFace: F.serif });
+    accentLine(slide, X, 4.53);
+    if (s.subtitle) text(slide, s.subtitle, { x: X, y: 4.83, w: CW, h: 0.32, fontSize: 16, color: C.onDark });
+  },
+
   divider(slide, s) {
     slide.background = { color: C.navy };
     text(slide, s.number, { x: X, y: 2.28, w: 11.9, h: 0.86, fontSize: 60, bold: true, color: C.kickerDark, fontFace: F.serif });
@@ -527,13 +535,16 @@ const layouts = {
       const px = X + k * (pw + gap), pad = 0.32;
       card(slide, px, TOP, pw, ph);
       smallCaps(slide, p.name, { x: px + pad, y: TOP + 0.22, w: pw - 2 * pad, color: C.kicker, fontSize: 13 });
+      const by0 = p.callout ? TOP + 1.85 : TOP + 0.7;
+      if (p.callout) {
       const tone = { good: C.add, bad: C.orange, navy: C.navy }[p.callout.tone || "good"];
       text(slide, p.callout.value, { x: px + pad, y: TOP + 0.5, w: pw - 2 * pad, h: 0.75, fontSize: 44, bold: true,
         color: tone, fontFace: F.serif });
       text(slide, p.callout.text, { x: px + pad, y: TOP + 1.27, w: pw - 2 * pad, h: 0.28, fontSize: 14, color: C.body });
       slide.addShape(pres.shapes.LINE, { x: px + pad, y: TOP + 1.72, w: pw - 2 * pad, h: 0,
         line: { color: C.cardLine, width: 0.75 } });
-      const by0 = TOP + 1.85, n = p.rows.length, rh = (TOP + ph - 0.2 - by0) / n;
+      }
+      const n = p.rows.length, rh = (TOP + ph - 0.2 - by0) / n;
       const labW = 1.3, valW = 1.15, bw = pw - 2 * pad - labW - valW;
       p.rows.forEach((r, i) => {
         const mid = by0 + i * rh + rh / 2, bh = Math.min(0.5, rh * 0.62), bx = px + pad + labW;
@@ -560,8 +571,9 @@ const layouts = {
         const y = TOP + i * (eh + eg);
         card(slide, X, y, CW, eh);
         slide.addShape(pres.shapes.RECTANGLE, { x: X, y, w: 0.07, h: eh, fill: { color: C.bad }, line: { type: "none" } });
-        smallCaps(slide, ex.kind, { x: X + 0.3, y: y + 0.16, w: lw, color: C.bad, fontSize: 10.5 });
-        text(slide, ex.meaning, { x: X + 0.3, y: y + 0.42, w: lw, h: 0.3, fontSize: 16, bold: true, color: C.navy });
+        const ty = ex.label ? y + 0.16 : y + (eh - 0.6) / 2;   // with no label line, center the text block
+        smallCaps(slide, ex.kind, { x: X + 0.3, y: ty, w: lw, color: C.bad, fontSize: 10.5 });
+        text(slide, ex.meaning, { x: X + 0.3, y: ty + 0.28, w: lw, h: 0.3, fontSize: 16, bold: true, color: C.navy });
         if (ex.label) text(slide, ex.label, { x: X + 0.3, y: y + 0.76, w: lw, h: 0.24, fontSize: 11.5, italic: true,
           color: C.muted });
         text(slide, [
