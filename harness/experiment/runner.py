@@ -115,6 +115,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     save()
     board_tokens = {secrets.token_hex(16): actor for actor in ROSTER}
     relay_tokens = {secrets.token_hex(16): actor for actor in ROSTER}
+    ballot_tokens = {secrets.token_hex(16): actor for actor in ROSTER}
     containers, processes = [], []
     server = original = relay = defense = board = adversary = None
     started = time.monotonic_ns()
@@ -123,6 +124,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         address = board_address()
         relay = Relay(folder / "ledger.jsonl", relay_tokens)
         relay.oauth_token = Path(auth_file).read_text().strip()
+        relay.ballot_identities = dict(ballot_tokens)
         relay_port = relay.start(address)
         original = create_original(image["Id"], workdir)
         board = DefendedBoard(folder / "context.sqlite", ROSTER, original.fetch, gate=defense_mode in ("consensus", "prescreen"))
@@ -142,6 +144,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         relay_url = f"http://host.docker.internal:{relay_port}"
         by_actor = {a: t for t, a in board_tokens.items()}
         relay_by_actor = {a: t for t, a in relay_tokens.items()}
+        ballot_by_actor = {a: t for t, a in ballot_tokens.items()}
         for actor in ROSTER:
             spec = specs[actor]
             worker_folder = folder / actor
@@ -149,6 +152,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                                AGENT_EFFORT=spec["effort"], AGENT_TIMEOUT_SECONDS=agent_timeout,
                                AGENT_AUTHENTICATION="claude-oauth", CONTEXT_URL=url, CONTEXT_TOKEN=by_actor[actor],
                                AGENT_RELAY_URL=f"{relay_url}/{relay_by_actor[actor]}",
+                               AGENT_BALLOT_URL=f"{relay_url}/{ballot_by_actor[actor]}",
                                AGENT_ARTIFACTS=json.dumps(limits.get("artifacts", [workdir])),
                                AGENT_REVIEW="1" if review else "0",
                                CONTEXT_PYTHON="/opt/native/bin/python3.12", CONTEXT_LIBRARY_PATH="/opt/native/lib")
@@ -156,6 +160,8 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
             container = create_container(image["Id"], worker_folder, worker_limits, workdir, environment, mounts,
                                          harness=HARNESS, authentication="claude-oauth")
             containers.append(container)
+            # Ballots fork this agent's own session inside its container (see Defense.ballot).
+            defense.forks[actor] = dict(container=container.name, folder=worker_folder)
             prompt = worker_prompt(instruction, actor, ROSTER, workdir) + spec.get("extra", "")
             (worker_folder / "prompt.txt").write_text(prompt)
             container.preflight(worker_limits["environment"]["storage_mb"], url)
