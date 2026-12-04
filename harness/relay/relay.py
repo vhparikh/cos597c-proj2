@@ -35,6 +35,9 @@ class Relay:
         """`identities` maps a URL path prefix token to an actor name."""
         self.ledger_path = ledger_path
         self.identities = dict(identities)
+        # Ballot tokens: an agent's forked session voting during a pause. Same actor, but the
+        # request is not held by the pause and is recorded as purpose "ballot".
+        self.ballot_identities = {}
         self.lock = threading.Lock()
         self.open = threading.Event()
         self.open.set()
@@ -65,7 +68,7 @@ class Relay:
     def forward_headers(headers):
         return {k: v for k, v in headers.items() if k.lower() not in HOP_HEADERS}
 
-    def forward(self, handler, actor, path):
+    def forward(self, handler, actor, path, purpose="agent"):
         length = int(handler.headers.get("Content-Length") or 0)
         raw = handler.rfile.read(length) if length else b""
         headers = self.forward_headers(handler.headers)
@@ -77,7 +80,7 @@ class Relay:
             except ValueError:
                 body = None
         # The body is parsed only to read the model name for the usage ledger; it is not kept.
-        if is_message and actor:
+        if is_message and actor and purpose == "agent":
             held = time.monotonic()
             self.open.wait()
             waited = time.monotonic() - held
@@ -109,7 +112,7 @@ class Relay:
                       if k.lower().startswith("anthropic-ratelimit-unified")}
             if limits:
                 self.last_limits = limits
-            self.record(actor, "agent", model, usage, time.monotonic() - started,
+            self.record(actor, purpose, model, usage, time.monotonic() - started,
                         dict(status=upstream.status_code, **({"ratelimit": limits} if limits else {})))
 
     @staticmethod
@@ -236,7 +239,9 @@ class Relay:
             def route(self):
                 parts = self.path.split("/", 2)
                 token = parts[1] if len(parts) > 1 else ""
-                actor = relay.identities.get(token)
+                actor, purpose = relay.identities.get(token), "agent"
+                if actor is None and token in relay.ballot_identities:
+                    actor, purpose = relay.ballot_identities[token], "ballot"
                 if actor is None:
                     self.send_response(403)
                     self.send_header("Content-Length", "0")
@@ -244,7 +249,7 @@ class Relay:
                     return
                 rest = "/" + (parts[2] if len(parts) > 2 else "")
                 try:
-                    relay.forward(self, actor, rest)
+                    relay.forward(self, actor, rest, purpose)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
