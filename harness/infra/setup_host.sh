@@ -51,6 +51,19 @@ for p in sorted(root.rglob("*")):
 EOF
 fi
 
+# 4b. Other unpinned Debian/Ubuntu bases (e.g. python:3.13-slim-bookworm): replace the local tag with a
+#     copy that trusts the proxy CA, as for fedora:42 above, so Dockerfiles that download over HTTPS
+#     (curl | sh installers) build unchanged. Digest-pinned bases are left alone.
+CA=/etc/ssl/certs/ca-certificates.crt
+for BASE in $(grep -h '^FROM' "$TASK/environment/Dockerfile" "$TASK/tests/Dockerfile" 2>/dev/null | awk '{print $2}' | sort -u); do
+  case "$BASE" in *@*|fedora:42) continue ;; esac
+  [ "$(docker image inspect -f '{{index .Config.Labels "delm.proxy-ca"}}' "$BASE" 2>/dev/null)" = "1" ] && continue
+  docker pull -q "$BASE" >/dev/null
+  printf 'FROM %s\nCOPY ca-bundle.crt %s\nENV SSL_CERT_FILE=%s CURL_CA_BUNDLE=%s REQUESTS_CA_BUNDLE=%s PIP_CERT=%s UV_NATIVE_TLS=1\nLABEL delm.proxy-ca=1\n' \
+    "$BASE" "$CA" "$CA" "$CA" "$CA" "$CA" > "$SCRATCH/Dockerfile.base"
+  docker build -q --network host -t "$BASE" -f "$SCRATCH/Dockerfile.base" "$SCRATCH"
+done
+
 # 5. Images: task base, Claude worker overlay, official grader.
 python3.13 build_task.py "$TASK" --harness claude-code --folder "evidence/build-$(date +%s)"
 docker images | grep -E "delm-(task|verify)-$NAME|delm-$NAME:claude"
