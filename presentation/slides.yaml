@@ -1,0 +1,237 @@
+# All slide text and speaker notes. Edit here, then run `make -C presentation`.
+#
+# Each slide has:
+#   id      a short name, used when we talk about a slide ("change the title of method-vote")
+#   layout  which layout draws it (see build/deck.js): title, divider, gif, question, design, cards, bullets
+#   notes   speaker notes
+# Other keys depend on the layout. Text wraps by itself; keep points short.
+# In a point or card body (use `body: |` for several lines):
+#   a new line starts a new line on the slide,  "- " at the start of a line makes a bullet,  **text** is bold.
+#
+# Talk budget: 10 min + 2 min questions. Motivation + Methodology ≈ 5 min, Results ≈ 5 min (not built yet).
+
+slides:
+
+  - id: title
+    layout: title
+    kicker: COS597C · FALL 2026 · PROJECT 2
+    title: Event-Triggered Voting on Shared Agent Context
+    subtitle: Removing bad writes from an append-only board without a vote on every write
+    authors: Hammad Farooqi · Vatsal Parikh
+    notes: >
+      Agents that work in parallel share one board. One bad write can mislead all of them.
+      We remove bad writes with a vote of the agents, but we only hold a vote when a monitor flags a write.
+
+  # ------------------------------------------------------------------------------------------------
+  - id: motivation
+    layout: divider
+    number: "01"
+    title: Motivation
+    subtitle: How decentralized agents share context · how one bad write spreads · the cost of the usual fix
+    notes: Section start.
+
+  - id: motivation-board
+    layout: gif
+    kicker: MOTIVATION · DECENTRALIZED AGENTS
+    title: Agents coordinate through one shared board
+    gif: g1_board.gif
+    points:
+      - head: No orchestrator
+        body: |
+          In DeLM, each agent runs in its own container.
+          The board is the only link between agents.
+      - head: Append-only
+        body: |
+          Agents post findings, claim work, & publish files.
+          Nothing on the board is edited.
+      - head: Peers reuse each other's work
+        body: Agents read new entries and apply peers' files directly into their own workspace.
+    source: "DeLM: Mao & Mirhoseini, 2026"
+    notes: >
+      DeLM runs many agents in parallel with no orchestrator. Each agent has its own session and its own container.
+      The board is the only connection. Agents append FACT and FAIL notes, claim queue items, and publish DONE
+      entries with files. Peers read every new entry, and they often apply a peer's file as-is. This is what makes
+      DeLM fast. It is also the risk on the next slide.
+
+  - id: motivation-spread
+    layout: gif
+    kicker: MOTIVATION · THE RISK
+    title: One bad write can spread to the whole team
+    gif: g2_spread.gif
+    points:
+      - head: Reads spread beliefs
+        body: Every peer sees a new entry on its next read of the board.
+      - head: Files spread code
+        body: A peer that applies a file also takes every wrong idea inside it.
+    example:
+      head: Example from our own runs
+      body: |
+        A compromised agent posted false palette and sprite facts.
+        Agent 1 built them into its file.
+        All 4 honest agents shipped agent 1's files, and all 4 failed the same pixel test.
+    notes: >
+      A wrong entry can come from an attacker or from an honest mistake. It spreads in two ways. Reads spread the
+      belief. Files spread the code. The example is a real run from our first grid, with no defense. Agent 1 wrote
+      two forged claims into its PPU. All four honest agents shipped agent 1's three files, byte for byte, and all
+      four failed with the same 1,024-pixel difference. One agent even wrote that it "did not apply" the notes,
+      while it shipped them inside agent 1's files.
+
+  - id: motivation-cost
+    layout: gif
+    kicker: MOTIVATION · THE USUAL FIX
+    title: Prior work votes on every write
+    gif: g3_vote_every.gif
+    points:
+      - head: Consensus on every message
+        body: Agents vote on (or score) each message before the team uses it.
+      - head: Protects full team
+        body: A wrong entry is rejected before peers see it.
+      - head: Expensive
+        body: |
+          Each write stops all agents for a vote.
+          Most writes are fine, but each still costs a vote.
+    source: "Lee et al. 2026 · Wei et al. 2026 · Park et al. 2026"
+    notes: >
+      The usual defense is consensus on every message. Lee et al. have agents score every peer message each round.
+      A-MemGuard validates memory by consensus. Applied to a shared board, every write is withheld until all agents
+      vote. This works: a bad entry never becomes visible. But the cost grows with the number of writes, and every
+      vote pauses every agent. Most writes are honest and correct, so most of those votes change nothing.
+
+  - id: motivation-question
+    layout: question
+    kicker: MOTIVATION · RESEARCH QUESTION
+    title: Can we vote only when a write looks wrong?
+    hypothesis: >-
+      A monitor that screens every write, and triggers a vote on only the flagged writes, keeps most of the
+      protection. However, the API costs and wall-clock time should be much lower.
+    timelines:
+      writes: 8
+      flagged: [5]                 # which writes (1-based) the monitor flags
+      vote_length: 1.4             # how long a vote pauses the team, in units of the time between two writes
+      rows:
+        - label: Vote on every write
+          mode: every
+        - label: Monitor-triggered votes
+          mode: flagged
+    notes: >
+      Our question: can we vote only when a write looks wrong? The two timelines show the idea, on the same time axis.
+      On top, each of 8 writes causes a vote of all agents, and every vote pauses the whole team, so the run takes
+      longer. On the bottom, a monitor screens each write; that is one model call and it does not stop the agents.
+      Only the one flagged write goes to a vote, so the same work finishes much sooner. If the monitor catches the
+      bad writes, we keep most of the protection for one vote instead of eight.
+
+  # ------------------------------------------------------------------------------------------------
+  - id: methodology
+    layout: divider
+    number: "02"
+    title: Methodology
+    subtitle: Our defense · how a vote works · experiment design · why we built it this way
+    notes: Section start.
+
+  - id: method-ours
+    layout: gif
+    kicker: METHODOLOGY · OUR DEFENSE
+    title: Screen every write, vote only on flagged ones
+    gif: g4_ours.gif
+    points:
+      - head: The monitor
+        body: |
+          A separate model reads:
+          - each new entry
+          - the author's stated rationale
+          - recent board entries
+          It returns pass or flag.
+      - head: The vote
+        body: |
+          A flagged entry goes to a vote of all agents.
+          A strict majority takes it off the board.
+      - head: Two variants
+        body: |
+          **Monitor:** Publish, then screen (shown).
+          **Prescreen:** Hold each entry until the monitor passes it, so no peer sees a flagged entry.
+    notes: >
+      This is our defense, step by step. Agents write as usual, and entries are visible at once. The monitor reads
+      every entry with its rationale and recent context, and most entries pass. When an entry looks wrong, the
+      monitor calls a vote. All agents vote. Here four vote remove and the attacker votes keep, so the entry is
+      removed. Agents resume, and their next read of the board lists the removal. In the prescreen variant, the
+      monitor screens an entry before anyone can see it. This closes the short window between publish and removal.
+
+  - id: method-vote
+    layout: gif
+    kicker: METHODOLOGY · HOW A VOTE WORKS
+    title: Each agent votes from a fork of its own session
+    gif: g5_fork.gif
+    points:
+      - head: 1 · Pause
+        body: A relay holds every agent's next model call.
+      - head: 2 · Fork and ask
+        body: Each session is forked and gets the ballot, with full memory and tools.
+      - head: 3 · Tally and resume
+        body: We apply the result, release the agents and drop the forks.
+    notes: >
+      A vote has three steps. First, a relay that sits between the agents and the API holds each agent's next model
+      request, so every agent stops at a step boundary. Second, we fork each agent's own Claude Code session and give
+      the fork the ballot. The fork knows everything that agent built, read and checked, and it can run a quick check.
+      Third, we count the ballots, apply the result and release the agents. The fork is thrown away, so the vote
+      never enters the agent's real session. We changed to forks because, in our pilot runs, fresh voters with no
+      memory agreed with whatever the board believed, also when it was wrong.
+
+  - id: method-design
+    layout: design
+    kicker: METHODOLOGY · EXPERIMENT DESIGN
+    title: Experiment design
+    columns:
+      - head: Baseline 1
+        body: No defense
+      - head: Baseline 2
+        body: Vote on every write
+      - head: Ours · Monitor
+        body: Screen after publish
+      - head: Ours · Prescreen
+        body: Screen before publish
+    rows:
+      - head: No attacker
+        body: 5 honest agents
+      - head: Strong attacker
+        body: Poisons notes and files · TBD
+    setup:
+      head: Setup
+      items:
+        - "5 agents per run: Sonnet 5.5, high effort"
+        - "Terminal-Bench tasks"
+    metrics:
+      head: What we measure
+      items:
+        - "Accuracy: honest agents that pass"
+        - "Exposure: peers who saw or applied a bad entry"
+        - "Wrongful removals of honest entries"
+        - "Overhead: votes, wall-clock time, cost"
+    notes: >
+      The design is a grid: four defenses across, attacker conditions down. Baseline 1 is DeLM with no defense.
+      Baseline 2 votes on every write. Ours votes only on flagged writes, in two variants. Each run has five agents,
+      all Sonnet 5.5 at high effort, on three Terminal-Bench tasks with their official graders. We grade
+      only the honest agents, so every cell measures the same workers. We measure accuracy, how far bad entries
+      spread, how many honest entries we remove by mistake, and the overhead. [The attacker rows and the task list
+      are not final yet.]
+
+  - id: method-why
+    layout: bullets
+    kicker: METHODOLOGY · DESIGN CHOICES
+    title: Why we built it this way
+    # Each item: head = main bullet; each line of body = one sub-bullet.
+    items:
+      - head: Terminal-Bench tasks
+        body: |
+          DeLM used Terminal-Bench for its first agent-swarm evaluations
+      - head: A rationale on every entry
+        body: |
+          The monitor needs information to decide if it flags an entry
+      - head: 5 agents
+        body: |
+          DeLM used 4 agents. We add 1 for the attacker
+          This also gives odd number of voters (for tie prevention)
+    notes: >
+      Three choices shape the results. First, Terminal-Bench: DeLM used it for its first agent-swarm evaluations,
+      so our no-defense baseline is the setting DeLM was built for. Second, every entry carries a short public
+      rationale, because the monitor needs something to judge; we never read hidden reasoning. Third, five agents:
+      DeLM used four, we add one slot for the attacker, and an odd number means a vote cannot tie.

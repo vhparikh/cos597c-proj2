@@ -7,3 +7,13 @@ harness/tasks/
 __pycache__/
 *.pyc
 harness/infra/*.crt
+# presentation build
+presentation/build/.venv/
+presentation/build/node_modules/
+presentation/build/qa/
+presentation/build/user-edits/
+# local reference files, not part of the build
+docs/superpowers/
+COS597C Project 2 Proposal.pdf
+No-Op Validity in*.pptx
+.DS_Store
