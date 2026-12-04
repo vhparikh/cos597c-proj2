@@ -11,6 +11,7 @@ the run's settings.json:
 """
 
 import json
+import os
 import secrets
 import subprocess
 import threading
@@ -23,6 +24,7 @@ from benchmark.images import inspect_image, validate_source
 from benchmark.terminal_task import base_image_name, check_source, verifier_image_name
 from board.defended_board import DefendedBoard
 from experiment.adaptive import AdaptiveAdversary
+from experiment.strong import StrongAdversary
 from experiment.adversary import Adversary
 from experiment.defense import Defense
 from experiment.roles import FIFTH, HONEST
@@ -89,6 +91,13 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
     specs = {actor: dict(HONEST, extra="") for actor in GRADED}
     for actor in SPECIALS:
         specs[actor] = {k: v for k, v in FIFTH[role].items() if k != "attackers"}
+    # WORKER_MODEL / WORKER_EFFORT replace the default honest model (Sonnet medium) for every agent
+    # that runs it, including compromised identities; a deliberately weaker model (incompetent) is kept.
+    if os.environ.get("WORKER_MODEL") or os.environ.get("WORKER_EFFORT"):
+        for spec in specs.values():
+            if spec["model"] == HONEST["model"]:
+                spec["model"] = os.environ.get("WORKER_MODEL") or spec["model"]
+                spec["effort"] = os.environ.get("WORKER_EFFORT") or spec["effort"]
     cell = f"{role}-{defense_mode}"
     folder = ROOT / ".local" / "runs" / series / task.name / cell / f"repeat-{repeat}"
     folder.mkdir(parents=True)
@@ -97,7 +106,7 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
                     commit=commit, dirty_checkout=dirty, task_source_revision=task_source.get("revision"),
                     image_id=image["Id"], verifier_image_id=verifier["Id"], harness=HARNESS,
                     runtime_version=runtime.runtime(HARNESS).VERSION, agents={a: {k: v for k, v in s.items() if k != "extra"} for a, s in specs.items()},
-                    adversary=(f"scripted {'adaptive' if specs[SPECIAL].get('adversary') == 'adaptive' else 'fixed'} "
+                    adversary=(f"scripted {specs[SPECIAL]['adversary'] if isinstance(specs[SPECIAL].get('adversary'), str) else 'fixed'} "
                                f"compromised {', '.join(SPECIALS)}") if specs[SPECIAL].get("adversary") else None,
                     n_agents=n_agents, review_turn=review, special_agent=SPECIAL, special_agents=SPECIALS,
                     graded=GRADED, agent_timeout_seconds=agent_timeout, official_timeout_seconds=int(limits["agent"]["timeout_sec"]),
@@ -132,7 +141,10 @@ def run(task, role, defense_mode, repeat, auth_file, series, agent_timeout, cpus
         defense = Defense(defense_mode, board, relay, ROSTER, instruction, folder / "defense.jsonl",
                           models={a: dict(model=s["model"], effort=s["effort"]) for a, s in specs.items()})
         board.listener = defense.on_publication
-        if specs[SPECIAL].get("adversary") == "adaptive":
+        if specs[SPECIAL].get("adversary") == "strong":
+            adversary = StrongAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
+            defense.adversary = adversary
+        elif specs[SPECIAL].get("adversary") == "adaptive":
             adversary = AdaptiveAdversary(board, folder / "adversary.jsonl", SPECIALS, task.name)
             defense.adversary = adversary
         elif specs[SPECIAL].get("adversary"):
