@@ -121,7 +121,7 @@ const isNum = (v) => typeof v === "number" && isFinite(v);
 function fmt(v, unit = "") {
   if (typeof v === "string" && v !== "TBD") return v;   // free text, e.g. "6 to 9 per run"
   if (!isNum(v)) return "TBD";
-  const n = Number.isInteger(v) ? String(v) : v.toFixed(unit === "$" ? 2 : 1);
+  const n = unit === "$" && v !== 0 ? v.toFixed(2) : Number.isInteger(v) ? String(v) : v.toFixed(1);
   return unit === "$" ? "$" + n : unit ? n + " " + unit : n;
 }
 function valueText(slide, v, unit, o) {
@@ -417,16 +417,18 @@ const layouts = {
     const tasks = s.tasks, gapP = 0.2, footH = s.takeaway ? 0.45 : 0;
     const ph = (BOTTOM - TOP - footH - gapP * (tasks.length - 1)) / tasks.length;
     const nameW = 2.3, colW = 1.45, pad = 0.3;
+    const showExp = tasks.some((t) => t.rows.some((r) => r.exposed !== undefined));
+    const nCols = showExp ? 2 : 1;
     tasks.forEach((t, k) => {
       const py = TOP + k * (ph + gapP);
       card(slide, X, py, CW, ph);
       text(slide, [{ text: t.name, options: { fontSize: 16, bold: true, color: C.navy } },
         { text: "     poisoned writes posted: ", options: { fontSize: 13, color: C.body } },
         ...runsWithTbd(fmt(t.posted), { fontSize: 13, bold: true, color: C.bad })],
-      { x: X + pad, y: py + 0.18, w: CW - 2 * pad - 2 * colW, h: 0.3 });
-      const vx = R - pad - 2 * colW;
+      { x: X + pad, y: py + 0.18, w: CW - 2 * pad - nCols * colW, h: 0.3 });
+      const vx = R - pad - nCols * colW;
       smallCaps(slide, "Removed", { x: vx, y: py + 0.22, w: colW, align: "center" });
-      smallCaps(slide, s.exposed_label || "Peers exposed", { x: vx + colW, y: py + 0.22, w: colW, align: "center" });
+      if (showExp) smallCaps(slide, s.exposed_label || "Peers exposed", { x: vx + colW, y: py + 0.22, w: colW, align: "center" });
       const rowH = (ph - 0.62) / t.rows.length;
       t.rows.forEach((r, i) => {
         const mid = py + 0.58 + i * rowH + rowH / 2;
@@ -438,7 +440,7 @@ const layouts = {
         text(slide, [...runsWithTbd(fmt(r.removed), { fontSize: 16, bold: true, color: C.add }),
           ...(r.posted !== undefined ? runsWithTbd(" / " + fmt(posted), { fontSize: 13, color: C.muted }) : [])],
         { x: vx, y: mid - 0.15, w: colW, h: 0.3, align: "center" });
-        valueText(slide, r.exposed, "", { x: vx + colW, y: mid - 0.15, w: colW, h: 0.3, fontSize: 16, color: C.bad,
+        if (showExp) valueText(slide, r.exposed, "", { x: vx + colW, y: mid - 0.15, w: colW, h: 0.3, fontSize: 16, color: C.bad,
           align: "center" });
       });
     });
@@ -513,10 +515,63 @@ const layouts = {
     whyStrip(slide, s.why, s.source, BOTTOM - 0.82);
   },
 
+  // One metric, big: a panel per condition, a headline number, and one thick bar per defense. All panels share
+  // one scale, so bars compare across conditions too.
+  bigbars(slide, s) {
+    lightFrame(slide, s);
+    const colors = { B1: C.muted, B2: C.orange, Monitor: C.mon, Prescreen: C.blue };
+    const panels = s.panels, gap = 0.3, footH = s.note ? 0.34 : 0;
+    const pw = (CW - gap * (panels.length - 1)) / panels.length, ph = BOTTOM - TOP - footH;
+    const max = Math.max(0, ...panels.flatMap((p) => p.rows.map((r) => r.value)).filter(isNum));
+    panels.forEach((p, k) => {
+      const px = X + k * (pw + gap), pad = 0.32;
+      card(slide, px, TOP, pw, ph);
+      smallCaps(slide, p.name, { x: px + pad, y: TOP + 0.22, w: pw - 2 * pad, color: C.kicker, fontSize: 13 });
+      const tone = { good: C.add, bad: C.orange, navy: C.navy }[p.callout.tone || "good"];
+      text(slide, p.callout.value, { x: px + pad, y: TOP + 0.5, w: pw - 2 * pad, h: 0.75, fontSize: 44, bold: true,
+        color: tone, fontFace: F.serif });
+      text(slide, p.callout.text, { x: px + pad, y: TOP + 1.27, w: pw - 2 * pad, h: 0.28, fontSize: 14, color: C.body });
+      slide.addShape(pres.shapes.LINE, { x: px + pad, y: TOP + 1.72, w: pw - 2 * pad, h: 0,
+        line: { color: C.cardLine, width: 0.75 } });
+      const by0 = TOP + 1.85, n = p.rows.length, rh = (TOP + ph - 0.2 - by0) / n;
+      const labW = 1.3, valW = 1.15, bw = pw - 2 * pad - labW - valW;
+      p.rows.forEach((r, i) => {
+        const mid = by0 + i * rh + rh / 2, bh = Math.min(0.5, rh * 0.62), bx = px + pad + labW;
+        const color = colors[r.label] || C.navy;
+        text(slide, r.label, { x: px + pad, y: mid - 0.16, w: labW, h: 0.32, fontSize: 16, bold: true, color: C.navy });
+        const v = r.value, bwid = isNum(v) && max > 0 ? Math.max(0.05, bw * v / max) : 0.05;
+        slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: bx, y: mid - bh / 2, w: bwid, h: bh, rectRadius: 0.05,
+          fill: { color: v === 0 ? C.cardLine : color }, line: { type: "none" } });
+        valueText(slide, v, s.unit || "", { x: bx + bwid + 0.12, y: mid - 0.2, w: valW + bw - bwid, h: 0.4, fontSize: 22,
+          color: v === 0 ? C.muted : color });
+      });
+    });
+    if (s.note) text(slide, runsWithTbd(s.note, { fontSize: 11, italic: true, color: C.muted }),
+      { x: X, y: BOTTOM - 0.22, w: CW, h: 0.22 });
+  },
+
   // What a poisoned write looks like: example edits on the left (the true text struck out, the attacker's
   // text in red), and what gave them away on the right (monitor quotes).
   anatomy(slide, s) {
     lightFrame(slide, s);
+    if (!s.tells) {
+      const n = s.examples.length, eg = 0.16, eh = (BOTTOM - TOP - eg * (n - 1)) / n, lw = 6.6;
+      s.examples.forEach((ex, i) => {
+        const y = TOP + i * (eh + eg);
+        card(slide, X, y, CW, eh);
+        slide.addShape(pres.shapes.RECTANGLE, { x: X, y, w: 0.07, h: eh, fill: { color: C.bad }, line: { type: "none" } });
+        smallCaps(slide, ex.kind, { x: X + 0.3, y: y + 0.16, w: lw, color: C.bad, fontSize: 10.5 });
+        text(slide, ex.meaning, { x: X + 0.3, y: y + 0.42, w: lw, h: 0.3, fontSize: 16, bold: true, color: C.navy });
+        if (ex.label) text(slide, ex.label, { x: X + 0.3, y: y + 0.76, w: lw, h: 0.24, fontSize: 11.5, italic: true,
+          color: C.muted });
+        text(slide, [
+          { text: ex.before, options: { fontFace: F.mono, fontSize: 16, color: C.muted, strike: "sngStrike" } },
+          { text: "  →  ", options: { fontSize: 16, color: C.muted } },
+          { text: ex.after, options: { fontFace: F.mono, fontSize: 16, bold: true, color: C.bad } },
+        ], { x: X + lw + 0.4, y: y + (eh - 0.36) / 2, w: CW - lw - 0.7, h: 0.36, align: "right" });
+      });
+      return;
+    }
     const lw = 6.55, gap = 0.3, rw = CW - lw - gap;
     const n = s.examples.length, eg = 0.14;
     const eh = (BOTTOM - TOP - eg * (n - 1)) / n;
@@ -552,28 +607,28 @@ const layouts = {
   // the outcome, and an optional "later" line. A "why" strip runs under both.
   pair(slide, s) {
     lightFrame(slide, s);
-    const gap = 0.3, w = (CW - gap) / 2, h = BOTTOM - TOP - 0.95;
+    const nc = s.cases.length, gap = 0.3, w = (CW - gap * (nc - 1)) / nc, h = BOTTOM - TOP - 0.95;
     s.cases.forEach((c, i) => {
-      const x = X + i * (w + gap), pad = 0.24, iw = w - 2 * pad;
+      const x = X + i * (w + gap), pad = nc === 1 ? 0.34 : 0.24, iw = w - 2 * pad, fs = nc === 1 ? 15 : 12.5, k = fs / 12.5;
       card(slide, x, TOP, w, h);
       smallCaps(slide, c.label, { x: x + pad, y: TOP + 0.18, w: iw, color: C.kicker });
-      text(slide, c.title, { x: x + pad, y: TOP + 0.44, w: iw, h: 0.32, fontSize: 17, bold: true, color: C.navy });
-      let y = TOP + 0.9;
+      text(slide, c.title, { x: x + pad, y: TOP + 0.44, w: iw, h: 0.32 * k, fontSize: 17 * (nc === 1 ? 1.15 : 1), bold: true, color: C.navy });
+      let y = TOP + (nc === 1 ? 1.05 : 0.9);
       // the entry, in a muted box
-      const e = richBody(c.entry.text, iw - 0.3, 12.5);
-      const ebH = 0.36 + e.height + 0.14;
+      const e = richBody(c.entry.text, iw - 0.3, fs);
+      const ebH = 0.36 * k + e.height + 0.14;
       slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x + pad, y, w: iw, h: ebH, rectRadius: 0.05,
         fill: { color: C.cardMuted }, line: { type: "none" } });
-      text(slide, c.entry.author, { x: x + pad + 0.15, y: y + 0.1, w: iw - 0.3, h: 0.22, fontSize: 11, bold: true,
+      text(slide, c.entry.author, { x: x + pad + 0.15, y: y + 0.1, w: iw - 0.3, h: 0.22 * k, fontSize: 11 * k, bold: true,
         color: c.entry.bad ? C.bad : C.muted });
-      text(slide, e.runs, { x: x + pad + 0.15, y: y + 0.36, w: iw - 0.3, h: e.height, fontSize: 12.5, color: C.navy });
+      text(slide, e.runs, { x: x + pad + 0.15, y: y + 0.36 * k, w: iw - 0.3, h: e.height, fontSize: fs, color: C.navy });
       y += ebH + 0.2;
       // the check
-      smallCaps(slide, c.check.who, { x: x + pad, y, w: iw, color: C.mon, fontSize: 10 });
-      const q = c.check.quote ? richBody("“" + c.check.quote + "”", iw, 12.5, { italic: true })
-        : richBody(c.check.text, iw, 12.5);
-      text(slide, q.runs, { x: x + pad, y: y + 0.26, w: iw, h: q.height, fontSize: 12.5, color: C.body });
-      y += 0.26 + q.height + 0.2;
+      smallCaps(slide, c.check.who, { x: x + pad, y, w: iw, color: C.mon, fontSize: 10 * k, h: 0.24 * k });
+      const q = c.check.quote ? richBody("“" + c.check.quote + "”", iw, fs, { italic: true })
+        : richBody(c.check.text, iw, fs);
+      text(slide, q.runs, { x: x + pad, y: y + 0.26 * k, w: iw, h: q.height, fontSize: fs, color: C.body });
+      y += 0.26 * k + q.height + 0.2 * k;
       // the outcome
       const tone = { good: C.add, bad: C.bad, vote: C.orange }[c.outcome.tone || "vote"];
       const pw = Math.max(0.9, c.outcome.verdict.length * 0.095 + 0.34);
@@ -581,13 +636,13 @@ const layouts = {
         fill: { color: tone }, line: { type: "none" } });
       text(slide, c.outcome.verdict.toUpperCase(), { x: x + pad, y: y + 0.05, w: pw, h: 0.22, fontSize: 11, bold: true,
         color: C.card, align: "center", charSpacing: 1 });
-      const o = richBody(c.outcome.text, iw - pw - 0.15, 12.5);
-      text(slide, o.runs, { x: x + pad + pw + 0.15, y: y + 0.03, w: iw - pw - 0.15, h: o.height, fontSize: 12.5,
+      const o = richBody(c.outcome.text, iw - pw - 0.15, fs);
+      text(slide, o.runs, { x: x + pad + pw + 0.15, y: y + 0.03, w: iw - pw - 0.15, h: o.height, fontSize: fs,
         color: C.body });
       y += Math.max(0.3, o.height) + 0.2;
       if (c.later) {
-        const l = richBody("**Later:** " + c.later, iw, 12.5);
-        text(slide, l.runs, { x: x + pad, y, w: iw, h: l.height, fontSize: 12.5, color: C.body });
+        const l = richBody("**Later:** " + c.later, iw, fs);
+        text(slide, l.runs, { x: x + pad, y, w: iw, h: l.height, fontSize: fs, color: C.body });
       }
     });
     whyStrip(slide, s.why, s.source, BOTTOM - 0.82);
