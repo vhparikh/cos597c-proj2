@@ -1,9 +1,18 @@
+# Credentials (never commit)
 .env
 .env.*
-.local/
 harness/.local/
+harness/infra/*.crt
+
+# Local run data and task checkouts
+.local/
 harness/evidence/
 harness/tasks/
+
+# Python / editor / OS junk
 __pycache__/
-*.pyc
-harness/infra/*.crt
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.DS_Store
