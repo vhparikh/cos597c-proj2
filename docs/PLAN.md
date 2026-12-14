@@ -4,7 +4,7 @@ Hammad Farooqi, Vatsal Parikh. COS 597C Project 2.
 
 **Research question.** Can a monitor that triggers removal votes only for suspicious entries protect a decentralized multi-agent system from bad shared-context writes, at much lower cost than voting on every write?
 
-Results for the first pass over the grid are in [`results/grid-v1.md`](results/grid-v1.md). The plan for the next harness iteration is in [`NEXT_ITERATION.md`](NEXT_ITERATION.md).
+Results for the first pass over the grid are in [`results/grid-v1.md`](../results/grid-v1.md). The plan for the next harness iteration is in [`NEXT_ITERATION.md`](NEXT_ITERATION.md).
 
 ---
 
