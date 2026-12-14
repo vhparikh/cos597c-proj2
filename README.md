@@ -71,10 +71,10 @@ docs/NEXT_ITERATION.md  lessons and planned changes after each series
 Requirements: Linux, **Python 3.13+**, Docker Engine with BuildKit, and a Claude subscription OAuth token. Agent CLIs (Claude Code) and the Humanize driver are installed inside the worker images, so the host only needs:
 
 ```bash
-pip install -r requirements.txt
+python3.13 -m pip install -r requirements.txt
 ```
 
-Store the token from `claude setup-token` where the runner looks for it (git-ignored):
+Get a long-lived token with `claude setup-token` (needs [Claude Code](https://docs.claude.com/en/docs/claude-code) on any machine) and save it where the runner looks for it (git-ignored):
 
 ```bash
 mkdir -p harness/.local
@@ -149,8 +149,10 @@ python3.13 -B -m experiment.analyze --series scale9
 
 ## Where the data lives
 
-- `results/`: every series' summary tables, plus `runs-scale9-c/` (raw archives for the 9-agent colluding row).
-- The other raw run archives (ledgers, boards, agent trajectories, grades; no workspaces) were produced on separate worker machines and live on the worker branches `claude/eloquent-maxwell-od5gw4-grid-b` … `-grid-h` (e.g. `results/runs-ejectgrid-*`), and the grid-v1 archives on `claude/eloquent-maxwell-od5gw4-analysis-data` (`results/data/grid-v1/`). Each `EJECTION_RESULTS_*.md` lists which branch holds each cell.
+- `results/`: every series' summary tables, plus raw run archives (ledgers, boards, agent trajectories and grades; no agent workspaces):
+  - `runs-ejectgrid-*/`: every cell of the ejection grid (the main results). `EJECTION_RESULTS_vf2.md` and `EJECTION_RESULTS_retro.md` say which folder holds each cell.
+  - `runs-scale9-c/`: the 9-agent colluding row.
+- Older material is kept as git tags rather than branches: `archive/analysis-data` (grid-v1 run archives, `results/data/grid-v1/`), `archive/analysis` (qualitative analysis and figures), `archive/presentation` (class presentation deck), and `archive/grid-b` … `archive/grid-h` (each worker machine's full history, including exploratory runs). For example: `git checkout archive/analysis-data`.
 
 ## Deviations from DeLM
 
